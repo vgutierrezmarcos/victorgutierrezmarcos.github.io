@@ -9,9 +9,15 @@ on:
       - 'build-search-index.js'
       - 'build-app-data.js'
       - '.github/workflows/update-sitemap.yml'
+      - 'scripts/enviar-sitemap.py'
     branches:
       - main
   workflow_dispatch:
+
+# Una ejecución detrás de otra: dos a la vez regeneran el sitemap y chocan al subir
+concurrency:
+  group: update-sitemap
+  cancel-in-progress: false
 
 jobs:
   update:
@@ -26,6 +32,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
+        ref: main   # lo último, no el commit que la lanzó (puede llevar otras delante en la cola)
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -42,8 +49,28 @@ jobs:
       run: node build-app-data.js
 
     - name: Commit and push if changed
+      id: subir
       run: |
         git config --global user.name 'GitHub Action'
         git config --global user.email 'action@github.com'
         git add sitemap.xml search-index.json oposicion/temario/temario.json oposicion/enlaces.json
-        git diff --quiet && git diff --staged --quiet || (git commit -m "Update sitemap and search index [skip ci]" && git push)
+        git diff --staged --quiet && exit 0
+        git commit -m "Update sitemap and search index [skip ci]"
+        git diff --quiet HEAD~1 HEAD -- sitemap.xml || echo "sitemap=1" >> "$GITHUB_OUTPUT"
+        # Otros flujos pueden empujar a la vez: reintentar sobre lo último
+        for intento in 1 2 3; do
+          git pull --rebase origin main && git push && exit 0
+          git rebase --abort 2>/dev/null || true
+          sleep 10
+        done
+        exit 1
+
+    # Que Google baje el sitemap nuevo en el momento (si no, tarda días o semanas).
+    # Espera a que GitHub Pages publique el commit anterior.
+    - name: Enviar el sitemap a Search Console
+      if: steps.subir.outputs.sitemap == '1' || github.event_name == 'workflow_dispatch'
+      env:
+        GOOGLE_INDEXACION_CLAVE: ${{ secrets.GOOGLE_INDEXACION_CLAVE }}
+      run: |
+        sleep 120
+        python3 scripts/enviar-sitemap.py

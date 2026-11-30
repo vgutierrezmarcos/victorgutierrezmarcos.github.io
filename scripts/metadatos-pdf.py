@@ -70,6 +70,11 @@ FIJOS = {
         'Dictamen de coyuntura TCEE: guía para elaborarlo',
         f'Guía para elaborar el dictamen de coyuntura económica del primer ejercicio de la {OPO}.',
         'dictamen económico, dictamen de coyuntura, primer ejercicio'),
+    # La guía de antes de la revisión, enlazada desde la página de la guía nueva
+    'oposicion/temario/primer-ejercicio/anterior/esquema_dictamen_economico.pdf': (
+        'Dictamen de coyuntura TCEE: guía para elaborarlo (versión anterior)',
+        f'Versión anterior. Guía para elaborar el dictamen de coyuntura económica del primer ejercicio de la {OPO}.',
+        'dictamen económico, dictamen de coyuntura, primer ejercicio, versión anterior'),
     'oposicion/temario/primer-ejercicio/examenes_oficiales_dictamen.pdf': (
         'Dictámenes oficiales TCEE (2011-2026): recopilación de exámenes',
         f'Recopilación de los dictámenes de coyuntura oficiales del primer ejercicio de la {OPO}, de 2011 a 2026.',
@@ -167,7 +172,9 @@ def revisados(todos=False):
 
 def titulados(todos=False):
     """Todos los PDF con título: los enlazados desde /oposicion/ y los temas revisados."""
-    salida = {ruta: metadatos(ruta, texto) for ruta, texto in enlaces().items()}
+    # Las versiones anteriores de los temas (anterior/) se titulan abajo, con las de los revisados
+    salida = {ruta: metadatos(ruta, texto) for ruta, texto in enlaces().items()
+              if '/anterior/' not in ruta or ruta in FIJOS}
     nuevos = revisados(todos)
     salida.update(nuevos)
     # Las versiones antiguas (anterior/): el mismo título con «(versión anterior)», que es lo que

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Pide a Google cada día que rastree una tanda de páginas de la web (Indexing API).
+"""Pide a Google que rastree una tanda de páginas de la web (Indexing API).
+
+Desde el 30/11/2026 ya no corre cada día (se quitó indexar-google.yml): Google
+aceptaba los avisos pero no rastreaba (4 de 285 en un mes). Lo que sí funciona es
+reenviar el sitemap (enviar-sitemap.py, desde update-sitemap.yml). Esto queda para
+ver el estado de indexación con --simular.
 
 Cada mañana (indexar-google.yml) inspecciona con la API de inspección de URL de
 Search Console todas las URL de sitemap.xml y manda a la Indexing API, por orden

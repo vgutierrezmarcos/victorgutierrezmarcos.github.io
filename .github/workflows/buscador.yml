@@ -68,6 +68,9 @@ jobs:
           echo "El índice no ha cambiado."
         else
           git commit -m "Índice del buscador [skip ci]"
-          git pull --rebase origin main
-          git push
+          for intento in 1 2 3; do
+            git pull --rebase origin main && git push && exit 0
+            sleep 10
+          done
+          exit 1
         fi
