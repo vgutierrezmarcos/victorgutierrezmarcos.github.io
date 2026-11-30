@@ -9,6 +9,7 @@ on:
       - 'build-search-index.js'
       - 'build-app-data.js'
       - '.github/workflows/update-sitemap.yml'
+      - 'scripts/enviar-sitemap.py'
     branches:
       - main
   workflow_dispatch:
@@ -42,15 +43,27 @@ jobs:
       run: node build-app-data.js
 
     - name: Commit and push if changed
+      id: subir
       run: |
         git config --global user.name 'GitHub Action'
         git config --global user.email 'action@github.com'
         git add sitemap.xml search-index.json oposicion/temario/temario.json oposicion/enlaces.json
         git diff --staged --quiet && exit 0
         git commit -m "Update sitemap and search index [skip ci]"
+        git diff --quiet HEAD~1 HEAD -- sitemap.xml || echo "sitemap=1" >> "$GITHUB_OUTPUT"
         # Otros flujos pueden empujar a la vez: reintentar sobre lo último
         for intento in 1 2 3; do
           git pull --rebase origin main && git push && exit 0
           sleep 10
         done
         exit 1
+
+    # Que Google baje el sitemap nuevo en el momento (si no, tarda días o semanas).
+    # Espera a que GitHub Pages publique el commit anterior.
+    - name: Enviar el sitemap a Search Console
+      if: steps.subir.outputs.sitemap == '1' || github.event_name == 'workflow_dispatch'
+      env:
+        GOOGLE_INDEXACION_CLAVE: ${{ secrets.GOOGLE_INDEXACION_CLAVE }}
+      run: |
+        sleep 120
+        python3 scripts/enviar-sitemap.py
