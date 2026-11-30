@@ -110,7 +110,7 @@ python3 scripts/guia-convocatoria.py
 # reversibly: --ocultar while Víctor tests it, --mostrar the day it is launched (then push)
 python3 scripts/economia-visible.py --ocultar
 
-# Rebuild the index of other TCEE's notes from the ATCEE repository (apuntes-otros.json for oposicion/enlaces.html and references/apuntes-otros.md
+# Rebuild the index of other TCEE's notes from the ATCEE repository (apuntes-otros.json for the connector and references/apuntes-otros.md
 # of the skill, source and deployed copy); apuntes-otros.yml runs it every Monday. Needs gdown; --sin-drive skips listing the Drive folders
 python3 scripts/apuntes-otros.py
 python3 scripts/fuentes-temas.py   # then: one index of sources per topic (web, Manuel, ATCEE, manuals) for the Claude connector

@@ -10,7 +10,7 @@ nombre. Los materiales de otros autores no se copian nunca: solo se indexan y
 se enlazan, para que la skill «EconomIA» y la web sepan qué apuntes
 hay para cada tema y de quién son. Escribe:
 
-  oposicion/temario/apuntes-otros.json                       registro público (lo lee la web)
+  oposicion/temario/apuntes-otros.json                       registro público (lo lee el conector)
   claude/prepara-con-claude/references/apuntes-otros.md      índice por tema para la skill
   oposicion/temario/app/skill/prepara-oposicion/references/apuntes-otros.md  la copia desplegada
 
