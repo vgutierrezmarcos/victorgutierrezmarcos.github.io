@@ -22,6 +22,8 @@ concurrency:
 
 jobs:
   avisar:
+    # Solo en el repo de la web: el almacén privado (tcee-temario) lleva copia de estos ficheros y no tiene secretos
+    if: github.repository == 'vgutierrezmarcos/victorgutierrezmarcos.github.io'
     runs-on: ubuntu-latest
     steps:
     - name: Checkout code

@@ -24,6 +24,8 @@ concurrency:
 
 jobs:
   ios:
+    # Solo en el repo de la web: el almacén privado (tcee-temario) lleva copia de estos ficheros y no tiene secretos
+    if: github.repository == 'vgutierrezmarcos/victorgutierrezmarcos.github.io'
     runs-on: macos-latest
     timeout-minutes: 60
     defaults:
