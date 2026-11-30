@@ -13,6 +13,8 @@ Los .docx y Documentos de Google los lee el Worker en directo (src/drive.ts), y 
 páginas de manuelcabadogarcia.es también (con el visto bueno de Manuel).
 
     python3 mcp/extraer-textos.py            # extrae (reanudable; necesita pymupdf y olefile)
+    … --rehacer-ilegibles                    # vuelve a sacar por OCR los textos guardados con la fuente rota
+                                             # (con el python de venv-ocr: necesita rapidocr-onnxruntime)
     python3 mcp/extraer-textos.py --subir    # y sube a KV (wrangler)
     … --solo-web                                                                       # solo los PDF de la web
 
@@ -47,10 +49,37 @@ def codigo_con_puntos(cod):
     return f'{m.group(1)}.{m.group(2)}.{int(m.group(3))}' if m else cod
 
 
+def ilegible(texto):
+    """Texto con la fuente mal incrustada (los PDF de Luis de Fuentes: letras desplazadas y sin
+    espacios, «,1752'8&&,Ï1» por «INTRODUCCIÓN»): casi no hay espacios ni palabras corrientes
+    (en español o inglés)."""
+    limpio = re.sub(r'\[pág\. \d+\]', '', texto)
+    if len(limpio) < 1000:
+        return False
+    corrientes = len(re.findall(r'(?<![\wáéíóúñ])(?:de|la|el|en|que|los|las|del|y|the|of|and|to|in|is)(?![\wáéíóúñ])', limpio, re.I))
+    return limpio.count(' ') / len(limpio) < 0.06 or corrientes / len(limpio) < 0.004
+
+
+def texto_ocr(ruta):
+    """OCR página a página (rapidocr, CPU); necesita rapidocr-onnxruntime (venv-ocr)."""
+    from rapidocr_onnxruntime import RapidOCR
+    global _OCR
+    if '_OCR' not in globals():
+        _OCR = RapidOCR()
+    partes = []
+    with pymupdf.open(ruta) as doc:
+        for i, p in enumerate(doc):
+            res, _ = _OCR(p.get_pixmap(dpi=130).tobytes('png'))
+            partes.append(f'[pág. {i + 1}]\n' + '\n'.join(r[1] for r in (res or [])))
+    return '\n\n'.join(partes)
+
+
 def texto_pdf(ruta):
     with pymupdf.open(ruta) as doc:
         partes = [f'[pág. {i + 1}]\n{p.get_text().strip()}' for i, p in enumerate(doc)]
     texto = '\n\n'.join(partes)
+    if ilegible(texto):
+        texto = texto_ocr(ruta)
     return texto if len(re.sub(r'\[pág\. \d+\]|\s', '', texto)) > 300 else ''
 
 
@@ -109,6 +138,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--subir', action='store_true')
     p.add_argument('--solo-web', action='store_true')
+    p.add_argument('--rehacer-ilegibles', action='store_true')
     a = p.parse_args()
     os.makedirs(CACHE, exist_ok=True)
     paquetes = {}  # tema → {'web': {...}, 'atcee': {id: {...}}}
@@ -143,6 +173,8 @@ def main():
         hechos = errores = 0
         for i, (tema, autor, f) in enumerate(pendientes, 1):
             cache = os.path.join(CACHE, f['id'] + '.txt')
+            if a.rehacer_ilegibles and os.path.exists(cache) and ilegible(open(cache, encoding='utf-8').read()):
+                os.remove(cache)
             if not os.path.exists(cache):
                 texto = extraer_drive(f)
                 if texto is None:

@@ -295,10 +295,14 @@ def codigo_de_ruta(ruta):
     Copiada de scripts/temario/indexar-referencias.py (rama revision-temario).
     """
     nombre = os.path.basename(ruta)
-    m = re.search(r'(?<![\w.])([34])\.?\s?([AB])[._]?\s?(\d{1,2})(?!\d)', nombre)
+    m = re.search(r'(?<![\w.])([34])\.?\s?([AB])\s*[._\-–]?\s*(\d{1,2})(?!\d)', nombre)  # «3A_12», «3A - 16», «3A-16_Fernando»
     if m:
         return f'{m.group(1)}{m.group(2)}{int(m.group(3)):02d}'
     partes = ruta.replace('\\', '/').split('/')
+    for carpeta in partes[-2::-1]:  # «3B/3B - 33/IDE 2019.pdf»: el tema lo dice la carpeta
+        m = re.search(r'(?<![\w.])([34])\.?\s?([AB])\s*[._\-–]?\s*(\d{1,2})(?!\d)', carpeta)
+        if m:
+            return f'{m.group(1)}{m.group(2)}{int(m.group(3)):02d}'
     ejercicio = None
     for p in partes[:-1]:
         m = re.match(r'^\s*([34])(?:o|º|\.º|er|[AB]|\s|$)', p, re.I) or \

@@ -135,7 +135,8 @@ export interface TemaFuentes {
   revisado?: boolean;
   web?: { pdf: string | null; disponible: boolean; pagina?: string };
   manuel?: Array<{ codigo: string; titulo: string; url: string }> | string | null;
-  atcee?: Array<{ autor: string; promocion: string; anio: number; numeracion: string; fichero: string; url: string }>;
+  atcee?: Array<{ autor: string; promocion: string; anio: number; numeracion: string; fichero: string; url: string; numero_original?: string }>;
+  lorenzo?: { capitulo: string; guion?: string } | null;
   equivalentes_tcee?: string[];
 }
 export interface IndiceFuentes {
@@ -434,7 +435,7 @@ export function crearServidor(ctx: Contexto): McpServer {
       title: 'Fuentes para estudiar un tema',
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        'Todas las fuentes que hay para un tema de TCEE o DCE, para recomendar con qué estudiarlo: si está revisado (material exclusivo: léelo con leer_tema y leer_ficha), el PDF del temario de victorgutierrezmarcos.es, el tema equivalente de manuelcabadogarcia.es (DCE), los apuntes de otros TCEE del repositorio de la ATCEE (autor, promoción, numeración y enlace) y los manuales que recomienda la ATCEE para su bloque. Úsala para «¿qué fuente me recomiendas para el 3.B.26?», «¿quién tiene apuntes de este tema?» o antes de explicar un tema no revisado.',
+        'Todas las fuentes que hay para un tema de TCEE o DCE, para recomendar con qué estudiarlo: si está revisado (material exclusivo: léelo con leer_tema y leer_ficha), el PDF del temario de victorgutierrezmarcos.es, el tema equivalente de manuelcabadogarcia.es (DCE), el capítulo del libro abierto de Arturo Lorenzo «Lecciones de economía general e internacional» (tercer ejercicio, con guion de cante), los apuntes de otros TCEE del repositorio de la ATCEE (autor, promoción, numeración y enlace) y los manuales que recomienda la ATCEE para su bloque. Úsala para «¿qué fuente me recomiendas para el 3.B.26?», «¿quién tiene apuntes de este tema?» o antes de explicar un tema no revisado.',
       inputSchema: { tema: z.string().describe('Código del tema: «3.B.26», «3B26», «1.A.4» (DCE)…'), oposicion: oposicionParam },
     },
     async ({ tema, oposicion }) =>
@@ -448,11 +449,11 @@ export function crearServidor(ctx: Contexto): McpServer {
         return json({
           tema: cod,
           ...t,
-          atcee: atcee.map((a) => ({ ...a, ...(a.numeracion === 'antigua' ? { ojo: 'numeración antigua: comprueba por el nombre del fichero que es este tema' } : {}) })),
+          atcee: atcee.map((a) => ({ ...a, ...(a.numeracion === 'antigua' ? { ojo: a.numero_original ? `numeración antigua: es su tema ${a.numero_original}, que corresponde a este` : 'numeración antigua: comprueba por el nombre del fichero que es este tema' } : {}) })),
           manuales: manualesPara(indice, t),
           equivalentes: t.equivalentes_tcee?.map((c) => ({ codigo: c, titulo: indice.tcee[c]?.titulo })),
           comoRecomendar:
-            'Orden: 1) si está revisado, el tema revisado y su ficha (son la referencia de la skill); 2) si no, el PDF de la web si está disponible; 3) en teoría económica, el tema de Manuel; 4) los apuntes de la ATCEE de numeración actual y promoción más reciente (LXXV, LXXIV), y después los demás; 5) los manuales del bloque para profundizar. Di por qué recomiendas cada uno (actualidad, enfoque, extensión si la sabes) y que contraste con su preparador. Para valorar unos apuntes (calidad, actualidad, enfoque, si cubren el título oficial) léelos con leer_fuente; no reproduzcas su texto: resume, valora y cita al autor y la promoción. ' +
+            'Orden: 1) si está revisado, el tema revisado y su ficha (son la referencia de la skill); 2) si no, el PDF de la web si está disponible; 3) en teoría económica, el tema de Manuel; 4) en el tercer ejercicio, el capítulo de Arturo Lorenzo («lorenzo») como libro de consulta para entender, contrastar y profundizar (es largo y no está pensado para memorizar; su guion sirve de modelo de cante); 5) los apuntes de la ATCEE de numeración actual y promoción más reciente (LXXV, LXXIV), y después los demás; 6) los manuales del bloque para profundizar. Di por qué recomiendas cada uno (actualidad, enfoque, extensión si la sabes) y que contraste con su preparador. Para valorar una fuente (calidad, actualidad, enfoque, si cubre el título oficial) léela con leer_fuente; no reproduzcas su texto: resume, valora y cita al autor y la promoción. ' +
             indice.aviso,
         });
       }),
@@ -464,9 +465,9 @@ export function crearServidor(ctx: Contexto): McpServer {
       title: 'Leer una fuente de un tema',
       annotations: { readOnlyHint: true, openWorldHint: true },
       description:
-        'Lee cualquier fuente de las que da fuentes_tema para valorarla, compararla o explicar su enfoque: los apuntes de otros TCEE del repositorio de la ATCEE (enlace de Drive: Word, Documento de Google, PDF, .doc antiguo o presentación), el PDF de un tema de victorgutierrezmarcos.es o la página de un tema de manuelcabadogarcia.es. Devuelve autor, promoción y numeración (si es de la ATCEE), el esquema (los títulos), el número de palabras y el texto por tramos (desde/limite, en caracteres). Úsala para ordenar apuntes por calidad, ver si cubren el título oficial, comparar autores o preparar una explicación. No reproduzcas su texto: resume, valora y cita al autor.',
+        'Lee cualquier fuente de las que da fuentes_tema para valorarla, compararla o explicar su enfoque: los apuntes de otros TCEE del repositorio de la ATCEE (enlace de Drive: Word, Documento de Google, PDF, .doc antiguo o presentación), el PDF de un tema de victorgutierrezmarcos.es, la página de un tema de manuelcabadogarcia.es o un capítulo del libro de Arturo Lorenzo (librovol1.arturolorenzo.com). Devuelve autor, promoción y numeración (si es de la ATCEE), el esquema (los títulos), el número de palabras y el texto por tramos (desde/limite, en caracteres). Úsala para ordenar apuntes por calidad, ver si cubren el título oficial, comparar autores o preparar una explicación. No reproduzcas su texto: resume, valora y cita al autor.',
       inputSchema: {
-        enlace: z.string().describe('El enlace tal como lo da fuentes_tema: Drive (https://drive.google.com/file/d/…/view), el PDF de la web (https://www.victorgutierrezmarcos.es/oposicion/temario/…pdf) o la página de Manuel (https://manuelcabadogarcia.es/…html).'),
+        enlace: z.string().describe('El enlace tal como lo da fuentes_tema: Drive (https://drive.google.com/file/d/…/view), el PDF de la web (https://www.victorgutierrezmarcos.es/oposicion/temario/…pdf) la página de Manuel (https://manuelcabadogarcia.es/…html) o el capítulo de Lorenzo (https://librovol1.arturolorenzo.com/chapters/…html).'),
         desde: z.number().int().min(0).default(0).describe('Carácter desde el que se devuelve el texto (para seguir leyendo).'),
         limite: z.number().int().min(1000).max(40000).default(15000).describe('Caracteres de texto que se devuelven (por defecto 15.000; para comparar varios, el esquema y 4.000 suelen bastar).'),
       },
@@ -501,7 +502,16 @@ export function crearServidor(ctx: Contexto): McpServer {
           return tramo({ temaDce: tema, tituloOficial: tema ? indice.dce[tema]?.titulo : undefined, equivalentesTcee: tema ? indice.dce[tema]?.equivalentes_tcee : undefined, autor: 'Manuel Cabado García', fuente: 'manuelcabadogarcia.es (DCE)', enlace }, 'html', pagina.esquema, pagina.texto,
             'Tema de Manuel Cabado García (DCE): sirve para la teoría económica de TCEE, pero el título de TCEE puede pedir más. Cítalo como suyo.');
         }
-        // 3. Unos apuntes del repositorio de la ATCEE
+        // 3. Un capítulo del libro abierto de Arturo Lorenzo (CC BY-NC-SA 4.0)
+        if (/^https:\/\/librovol1\.arturolorenzo\.com\/chapters\/[ab]\d{2}-[\w-]+\.html$/i.test(enlace.trim())) {
+          const pagina = await ctx.pagina(enlace.trim());
+          if (!pagina) return error(`No se ha podido leer ${enlace}.`);
+          let tema: string | undefined;
+          for (const [cod, t] of Object.entries(indice.tcee)) if (t.lorenzo?.capitulo === enlace.trim()) tema = cod;
+          return tramo({ tema, tituloOficial: tema ? indice.tcee[tema]?.titulo : undefined, autor: 'Arturo Lorenzo', fuente: 'Lecciones de economía general e internacional (ed. web 1.0, 2026; CC BY-NC-SA 4.0)', guion: tema ? indice.tcee[tema]?.lorenzo?.guion : undefined, enlace }, 'html', pagina.esquema, pagina.texto,
+            'Capítulo del libro abierto de Arturo Lorenzo (TCEE): manual de consulta, extenso y no pensado para memorizar. Licencia CC BY-NC-SA 4.0: cítalo como suyo (Lorenzo, 2026) y no lo presentes como material de la web. Si el tema está revisado, el revisado sigue siendo la referencia.');
+        }
+        // 4. Unos apuntes del repositorio de la ATCEE
         const id = idDeDrive(enlace);
         if (!id) return error(`«${enlace}» no es una fuente que el conector sepa leer: usa los enlaces que da fuentes_tema.`);
         let ficha: Record<string, unknown> | null = null;
@@ -509,8 +519,8 @@ export function crearServidor(ctx: Contexto): McpServer {
         for (const [cod, t] of Object.entries(indice.tcee)) {
           const a = t.atcee?.find((x) => x.url.includes(id));
           if (a) {
-            tema = cod;
-            ficha = { tema: cod, tituloOficial: t.titulo, autor: a.autor, promocion: a.promocion, anio: a.anio, numeracion: a.numeracion, fichero: a.fichero, enlace: a.url };
+            tema = a.numero_original ?? cod; // los textos guardados van por el número del autor
+            ficha = { tema: cod, tituloOficial: t.titulo, autor: a.autor, promocion: a.promocion, anio: a.anio, numeracion: a.numeracion, numeroOriginal: a.numero_original, fichero: a.fichero, enlace: a.url };
             break;
           }
         }
