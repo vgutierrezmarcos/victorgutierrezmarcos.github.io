@@ -46,4 +46,11 @@ jobs:
         git config --global user.name 'GitHub Action'
         git config --global user.email 'action@github.com'
         git add sitemap.xml search-index.json oposicion/temario/temario.json oposicion/enlaces.json
-        git diff --quiet && git diff --staged --quiet || (git commit -m "Update sitemap and search index [skip ci]" && git push)
+        git diff --staged --quiet && exit 0
+        git commit -m "Update sitemap and search index [skip ci]"
+        # Otros flujos pueden empujar a la vez: reintentar sobre lo último
+        for intento in 1 2 3; do
+          git pull --rebase origin main && git push && exit 0
+          sleep 10
+        done
+        exit 1
