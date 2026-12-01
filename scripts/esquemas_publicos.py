@@ -131,6 +131,8 @@ def matematicas(m):
 def texto(t):
     """Un título de apartado en LaTeX → texto plano."""
     t = re.sub(r'\\label\{[^}]*\}', '', t)
+    # \texorpdfstring{TeX}{texto del PDF}: vale la versión TeX (si no, salían las dos pegadas)
+    t = re.sub(r'\\texorpdfstring\{((?:[^{}]|\{[^{}]*\})*)\}\{(?:[^{}]|\{[^{}]*\})*\}', r'\1', t)
     t = re.sub(r'\\(?:cortetitulo|newline|linebreak|\\)\s*(?:\{\})?', ' ', t)
     t = re.sub(r'\$([^$]*)\$', matematicas, t)
     t = re.sub(r'\\vertema\{([^}]*)\}', r'(tema \1)', t)
