@@ -41,7 +41,13 @@ from datetime import date
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = 'https://www.victorgutierrezmarcos.es/'
-CARPETA = 'Materiales TCEE - Víctor Gutiérrez Marcos'
+# Rutas cortas (1/12/2026): el explorador de Windows no abre ni descomprime rutas de más
+# de 260 caracteres contando la carpeta de destino (C:\Users\…\Downloads\materiales-tcee…\,
+# unos 60-90), y con títulos completos el ZIP llegaba a 260 solo por dentro.
+CARPETA = 'Materiales TCEE'
+MAX_RUTA = 160   # caracteres de cada ruta dentro del ZIP; escribir() falla si se pasa
+LARGO_TITULO = 55
+LARGO_PARTE = 30
 PUBLICO = 'materiales-tcee.zip'
 REVISADOS = 'materiales-tcee-con-revisados.zip'
 YA_COMPRIMIDOS = ('.pdf', '.docx', '.xlsm', '.ppsx', '.dotx')
@@ -64,7 +70,7 @@ def existe(ruta):
     return ruta and os.path.isfile(os.path.join(RAIZ, ruta))
 
 
-def limpio(texto, largo=90):
+def limpio(texto, largo=LARGO_TITULO):
     """Título apto para nombre de fichero en Windows, macOS y Linux."""
     texto = re.sub(r'[\\/:*?"<>|]', ' ', texto).strip()
     texto = re.sub(r'\s+', ' ', texto).rstrip('.')
@@ -95,7 +101,10 @@ def materiales():
                 return
             origen = os.path.join(PRIVADO, origen)
         if solo_revisados or existe(origen):
-            filas.append((f'{CARPETA}/{destino}', origen, solo_revisados))
+            ruta = f'{CARPETA}/{destino}'
+            if len(ruta) > MAX_RUTA:
+                sys.exit(f'Ruta de {len(ruta)} caracteres (máximo {MAX_RUTA}): {ruta}')
+            filas.append((ruta, origen, solo_revisados))
 
     # Organización
     for r in temario.get('organizacion', []):
@@ -128,7 +137,7 @@ def materiales():
 
         for p in e.get('partes', []):
             letra = p.get('letra') or ''
-            carpeta_parte = f'{base}/{n}.{letra} {limpio(p["nombre"], 70)}' if letra else base
+            carpeta_parte = f'{base}/{n}.{letra} {limpio(p["nombre"], LARGO_PARTE)}' if letra else base
             if n == 5:
                 origen = ruta_local(p.get('url'))
                 anade(f'{carpeta_parte}.pdf', origen)
@@ -137,7 +146,7 @@ def materiales():
                 codigo = t['codigo']
                 if not letra:
                     letra = codigo.split('.')[1]
-                    carpeta_parte = f'{base}/{n}.{letra} {limpio(p["nombre"], 70)}'
+                    carpeta_parte = f'{base}/{n}.{letra} {limpio(p["nombre"], LARGO_PARTE)}'
                 nombre = f'{codigo_ordenable(codigo)} {limpio(t["titulo"])}'
                 archivo = codigo.replace('.', '')[:2] + f'{int(codigo.split(".")[2]):02d}'
                 carpeta_ej = os.path.dirname(ruta_local(t.get('url')) or f'oposicion/temario/{e["slug"]}/x')
@@ -150,7 +159,7 @@ def materiales():
                     anade(f'{carpeta_parte}/{nombre}.pdf', anterior)
                     anade(f'{carpeta_parte}/{nombre}.docx', docx)
                     anade(f'{carpeta_parte}/{nombre} (revisado).pdf', r.get('pdf'), True)
-                    anade(f'{carpeta_parte}/{nombre} (revisado, ficha de repaso).pdf', r.get('repaso'), True)
+                    anade(f'{carpeta_parte}/{nombre} (ficha de repaso).pdf', r.get('repaso'), True)
                 else:
                     if not t.get('disponible'):
                         continue
@@ -183,15 +192,16 @@ ORGANIZACIÓN
   5 Quinto ejercicio    Un PDF por parte
   (El segundo ejercicio, de idiomas, no tiene materiales propios.)
 
-Cada tema se llama por su número y su título (3.A.08 Teoría de la demanda…),
-para que el explorador los ordene bien.
+Cada tema se llama por su número y su título, abreviado si es largo
+(3.A.08 Teoría de la demanda…), para que el explorador los ordene bien.
+Los nombres son cortos a propósito: Windows no abre rutas de más de 260 caracteres.
 """
     if con_revisados:
         texto += """
 TEMAS REVISADOS
 Este ZIP es el de quien ha iniciado sesión en la web: lleva, además, los temas
 revisados del tercer ejercicio y la guía del dictamen. Cada uno sale junto al tema
-antiguo como «(revisado).pdf» y «(revisado, ficha de repaso).pdf». El Word de los
+antiguo como «(revisado).pdf» y «(ficha de repaso).pdf». El Word de los
 temas revisados está en la web y en la app, en la página de cada tema.
 
 LICENCIA
