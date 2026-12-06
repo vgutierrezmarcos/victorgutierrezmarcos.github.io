@@ -15,8 +15,21 @@ import 'esquema.dart';
 
 const _servidor = 'https://mcp.victorgutierrezmarcos.es';
 
+/// El mismo Worker por workers.dev (otras IP de Cloudflare). Los operadores españoles
+/// bloquean en los partidos de LaLiga IP compartidas de Cloudflare y las de mcp.… caen
+/// en esas listas: la conexión se queda colgada (6/12/2026). Si el principal no
+/// contesta, se prueba este; la base firmada sale del que conteste.
+const _servidorAlternativo = 'https://prepara-con-claude.victorgutierrezmarcos.workers.dev';
+
+/// Por orden: el que contestó la última vez, primero.
+List<String> get _servidores => _servidorBueno == _servidorAlternativo ? const [_servidorAlternativo, _servidor] : const [_servidor, _servidorAlternativo];
+String _servidorBueno = _servidor;
+
 /// Dónde lee la app el manifiesto (caché del conector: 5 minutos).
 const urlManifiestoRevisados = '$_servidor/temario/manifiesto';
+
+/// El manifiesto por la dirección alternativa (se guarda en la caché con la clave de la principal).
+const urlManifiestoRevisadosAlternativa = '$_servidorAlternativo/temario/manifiesto';
 
 /// Rutas del almacén privado de otros materiales exclusivos (no están en la web).
 String rutaExplicaciones(String examen) => 'oposicion/temario/primer-ejercicio/test/explicaciones/${Uri.encodeComponent(examen)}.json';
@@ -48,16 +61,28 @@ class AccesoTemario {
       final u = usuario ?? FirebaseAuth.instance.currentUser;
       if (u == null) return false;
       final token = await u.getIdToken();
-      final r = await (dio ?? Dio()).get<Map<String, dynamic>>(
-        '$_servidor/temario/acceso',
-        options: Options(headers: {'Authorization': 'Bearer $token'}, responseType: ResponseType.json, receiveTimeout: const Duration(seconds: 20)),
-      );
-      final base = r.data?['base'];
-      final expira = r.data?['expira'];
-      if (base is! String || !base.startsWith('$_servidor/t/') || expira is! num) return false;
-      _base = base.endsWith('/') ? base : '$base/';
-      _expira = expira.toInt();
-      return true;
+      final cliente = dio ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 8)));
+      for (final servidor in _servidores) {
+        final Response<Map<String, dynamic>> r;
+        try {
+          r = await cliente.get<Map<String, dynamic>>(
+            '$servidor/temario/acceso',
+            options: Options(headers: {'Authorization': 'Bearer $token'}, responseType: ResponseType.json, receiveTimeout: const Duration(seconds: 20)),
+          );
+        } on DioException catch (e) {
+          // Sin conexión con este (bloqueado o sin red): el siguiente. Si contesta con un error, no.
+          if (e.response != null) return false;
+          continue;
+        }
+        final base = r.data?['base'];
+        final expira = r.data?['expira'];
+        if (base is! String || !base.startsWith('$servidor/t/') || expira is! num) return false;
+        _servidorBueno = servidor;
+        _base = base.endsWith('/') ? base : '$base/';
+        _expira = expira.toInt();
+        return true;
+      }
+      return false;
     } catch (_) {
       return false;
     }
