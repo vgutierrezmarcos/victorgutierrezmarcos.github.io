@@ -2,6 +2,7 @@
 //   temario  copia en Google del servidor de temas revisados (tercera vía si Cloudflare no contesta)
 //   gasto    vigilancia del gasto: correo con cada subida y corte a los 5 €
 //   reporteTest, sugerencia, sugerenciaOposicion   correos al momento de reportes del test y sugerencias (avisos.js)
+//   reportarError  «Reportar un error» de la web y la app: lo guarda y manda correo (errores.js)
 //   lanzarProceso  cada 2 minutos lanza la Action «Leer el proceso selectivo» (en lugar de cron-job.org)
 import { Readable } from 'node:stream';
 import { onRequest } from 'firebase-functions/v2/https';
@@ -16,6 +17,7 @@ import { leerObjeto } from './r2.js';
 import { procesar, desgloseBigQuery, cortarFacturacion, correoBrevo } from './gasto.js';
 import { asuntoReporte, correoReporte, asuntoSugerencia, correoSugerencia } from './avisos.js';
 import { tocaLanzar, lanzarAction } from './proceso.js';
+import { atender as atenderError } from './errores.js';
 
 initializeApp();
 const db = getFirestore();
@@ -122,5 +124,27 @@ export const lanzarProceso = onSchedule(
   async () => {
     if (!tocaLanzar()) return;
     await lanzarAction(GITHUB_ACTIONS.value().trim());
+  },
+);
+
+// ---- «Reportar un error» (errores.js) ----
+
+export const reportarError = onRequest(
+  { region: REGION, maxInstances: 2, concurrency: 40, memory: '256MiB', invoker: 'public', secrets: [BREVO_API_KEY] },
+  async (req, res) => {
+    const r = await atenderError(
+      { metodo: req.method, cabeceras: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v])), cuerpo: req.body },
+      {
+        guardar: async (x) => (await db.collection('errores').add({ ...x, estado: 'nuevo', fecha: FieldValue.serverTimestamp() })).id,
+        correo: (asunto, html, responderA) => correoBrevo(BREVO_API_KEY.value().trim(), CORREO_AVISOS, asunto, html, fetch, responderA, 'Reportes de errores'),
+        contarIp: async (hash) => {
+          const ref = db.doc(`limitesErrores/${hash}`);
+          await ref.set({ n: FieldValue.increment(1), caduca: new Date(Date.now() + 2 * 86400000) }, { merge: true });
+          return (await ref.get()).get('n') ?? 1;
+        },
+      },
+    );
+    res.status(r.estado).set(r.cabeceras);
+    return r.cuerpo == null ? res.end() : res.send(r.cuerpo);
   },
 );

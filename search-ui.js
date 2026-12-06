@@ -1,3 +1,13 @@
+// «Reportar un error» en todas las páginas (reportar-error.js, junto a este fichero).
+(function () {
+    var s = document.currentScript && document.currentScript.getAttribute('src');
+    if (!s || document.querySelector('script[data-reportar-error]')) return;
+    var e = document.createElement('script');
+    e.src = s.replace(/search-ui\.js(\?.*)?$/, 'reportar-error.js');
+    e.setAttribute('data-reportar-error', '');
+    document.head.appendChild(e);
+})();
+
 // Iconos de trazo fino de los resultados (los mismos que el resto de la web)
 const ICONOS_BUSQUEDA = {
     portapapeles: '<svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5V3.5h6v1"/><path d="M8.5 10h7M8.5 14h5"/></svg>',

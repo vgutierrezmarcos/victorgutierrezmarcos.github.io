@@ -610,7 +610,25 @@
             esquema.open = true;
             esquema.scrollIntoView({ block: 'start', behavior: 'smooth' });
         }
-        function mensaje(html) { estado.innerHTML = html; estado.hidden = false; }
+        // «Avisar del problema» (reportar-error.js) en los mensajes de fallo y si tarda demasiado.
+        var AVISAR = ' <button type="button" class="boton boton--secundario" data-avisar>Avisar del problema</button>';
+        var temporizador = null;
+        function mensaje(html) {
+            estado.innerHTML = html;
+            estado.hidden = false;
+            clearTimeout(temporizador);
+            if (/^<p>Cargando /.test(html)) {
+                temporizador = setTimeout(function () {
+                    if (!estado.hidden && /Cargando /.test(estado.textContent) && !estado.querySelector('[data-avisar]')) {
+                        estado.insertAdjacentHTML('beforeend', '<p>¿No termina de cargar? Prueba a recargar la página o' + AVISAR + '</p>');
+                    }
+                }, 25000);
+            }
+        }
+        estado.addEventListener('click', function (e) {
+            if (!e.target.closest || !e.target.closest('[data-avisar]') || !window.reportarError) return;
+            window.reportarError({ detalle: 'No me carga ' + nombre + '. La página dice: «' + (estado.innerText || estado.textContent).replace(/\s*Avisar del problema\s*/g, ' ').replace(/\s+/g, ' ').trim() + '»' });
+        });
         if (!archivo) { mensaje('<p>No se ha indicado ningún tema. Vuelve al <a href="../temario.html">temario</a>.</p>'); return; }
         var guia = archivo === '1D01';
         var codigo = archivo.replace(/^(\d)([AB])0?(\d+)$/, '$1.$2.$3');
@@ -626,7 +644,7 @@
         mensaje('<p>Cargando ' + nombre + '…</p>');
         Promise.all([leerManifiesto(), antiguoDe(archivo)]).then(function (r) {
             var m = r[0], antiguo = r[1], rev = revisadoDe(m, archivo);
-            if (!m) { mensaje('<p>No se ha podido cargar el tema revisado. Inténtalo más tarde o léelo en la <a href="' + APP + '">app</a>.</p>' + (antiguo ? '<p><a href="' + antiguo + '">Ver la versión antigua</a></p>' : '')); return; }
+            if (!m) { mensaje('<p>No se ha podido cargar el tema revisado. Inténtalo más tarde o léelo en la <a href="' + APP + '">app</a>.</p>' + (antiguo ? '<p><a href="' + antiguo + '">Ver la versión antigua</a></p>' : '') + '<p>' + AVISAR + '</p>'); return; }
             if (!rev) { if (antiguo) location.replace(antiguo); else mensaje('<p>Este tema aún no tiene versión revisada. Vuelve al <a href="../temario.html">temario</a>.</p>'); return; }
             var t = rev.t;
             var titulo = (guia ? 'Guía del dictamen' : 'Tema ' + t.codigo) + (t.titulo ? ': ' + t.titulo : '');
@@ -691,7 +709,7 @@
                     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
                 }).catch(function () {
                     cargado = false;
-                    mensaje('<p>No se ha podido cargar ' + nombre + '. Comprueba la conexión y recarga la página, o léelo en la <a href="' + APP + '">app</a>.</p>');
+                    mensaje('<p>No se ha podido cargar ' + nombre + '. Comprueba la conexión y recarga la página, o léelo en la <a href="' + APP + '">app</a>.</p><p>' + AVISAR + '</p>');
                 });
             });
         });
