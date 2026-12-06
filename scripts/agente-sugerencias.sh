@@ -4,7 +4,8 @@
 #   C:\Users\vgutierrez\bin\agente-sugerencias.cmd  (que hace: wsl.exe -e bash <este fichero>)
 # Para crearla o cambiarla (desde WSL; PowerShell está bloqueado):
 #   cmd.exe /c 'schtasks /create /f /tn AgenteSugerenciasTCEE /xml C:\Users\vgutierrez\bin\agente-sugerencias.xml'
-#   (el XML: cada día a las 08:30 y, si a esa hora el ordenador estaba apagado, en cuanto se enciende y se inicia sesión)
+#   (el XML: cada día a las 08:30, repetida cada 2 horas hasta las 22:30 por si no hubo red (el script no hace nada si ya hubo
+#   una pasada buena ese día) y, si a esa hora el ordenador estaba apagado, en cuanto se enciende y se inicia sesión)
 # Para quitarla:  cmd.exe /c 'schtasks /delete /f /tn AgenteSugerenciasTCEE'
 export HOME="${HOME:-/home/vgutierrez}"
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"

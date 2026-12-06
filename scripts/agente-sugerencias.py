@@ -389,12 +389,25 @@ def informe(decisiones, solas, recogidas, cola, avisos, dudas):
 
 def main():
     CARPETA.mkdir(parents=True, exist_ok=True)
+    # La tarea se repite cada 2 horas de 8:30 a 22:30 (6/12/2026): si hoy ya hubo una pasada
+    # buena, las demás no hacen nada (--forzar la repite). Así, si la red falla por la mañana
+    # (la del Ministerio corta api.cloudflare.com), se reintenta sola en vez de esperar a mañana.
+    ok = CARPETA / 'ultima-pasada-ok'
+    hoy = datetime.now().date().isoformat()
+    if not PRUEBA and '--forzar' not in sys.argv and ok.exists() and ok.read_text().strip() == hoy:
+        return
     cerrojo = CARPETA / 'en-marcha'
     if cerrojo.exists() and datetime.now().timestamp() - cerrojo.stat().st_mtime < 3 * 3600:
         return registrar('Ya hay una pasada en marcha.')
     cerrojo.write_text(str(os.getpid()))
     try:
         pasada()
+        if not PRUEBA:
+            ok.write_text(hoy)
+    except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
+        # Sin red con Cloudflare, GitHub o Firestore: se apunta y la tarea lo reintenta en 2 horas.
+        motivo = getattr(e, 'reason', None) or e
+        registrar(f'Sin conexión ({type(e).__name__}: {str(motivo)[:160]}): lo reintento en la siguiente repetición de la tarea.')
     finally:
         cerrojo.unlink(missing_ok=True)
 
