@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atenderTemario, HORAS_ACCESO, prefijoAcceso } from '../src/temarioPrivado';
+import { atenderTemario, HORAS_ACCESO, prefijoAcceso, URL_ALTERNATIVA } from '../src/temarioPrivado';
 
 /** R2 de mentira: get (con rango), put, list y delete en memoria. */
 function r2(datos: Record<string, string>) {
@@ -54,6 +54,11 @@ describe('temario privado', () => {
     const { base, expira } = (await r!.json()) as { base: string; expira: number };
     expect(expira).toBe(AHORA + HORAS_ACCESO * 3600);
     expect(base).toBe(`https://mcp.example/t/${await prefijoAcceso(expira, 'secreto')}/`);
+    // Por la dirección alternativa (workers.dev), la base va por ella; por otro dominio, por la principal.
+    const alt = await pide(e, `${URL_ALTERNATIVA}/temario/acceso`, { headers: { Authorization: 'Bearer t' } });
+    expect(((await alt!.json()) as { base: string }).base).toBe(`${URL_ALTERNATIVA}/t/${await prefijoAcceso(expira, 'secreto')}/`);
+    const otro = await pide(e, 'https://otro.example/temario/acceso', { headers: { Authorization: 'Bearer t' } });
+    expect(((await otro!.json()) as { base: string }).base.startsWith('https://mcp.example/t/')).toBe(true);
   });
 
   it('el fichero, solo con un prefijo firmado y sin caducar', async () => {

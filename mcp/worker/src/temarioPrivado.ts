@@ -28,6 +28,20 @@ export interface EnvTemario {
   ADMIN_TEMARIO?: string;
 }
 
+/**
+ * Dirección alternativa del Worker (workers.dev, otras IP de Cloudflare): los operadores españoles
+ * bloquean en los partidos de LaLiga IP de Cloudflare compartidas, y las de mcp.victorgutierrezmarcos.es
+ * caen en esas listas (6/12/2026: la web y la app se quedaban «cargando»). Si el cliente entra por aquí,
+ * la base firmada también va por aquí.
+ */
+export const URL_ALTERNATIVA = 'https://prepara-con-claude.victorgutierrezmarcos.workers.dev';
+
+/** La base de los ficheros: el mismo dominio por el que llegó la petición (el principal o el alternativo). */
+function urlBase(request: Request, env: EnvTemario): string {
+  const origen = new URL(request.url).origin;
+  return origen === URL_ALTERNATIVA ? origen : env.URL_WORKER.replace(/\/$/, '');
+}
+
 /** Horas que vale un acceso: la app y la web piden otro al caducar. */
 export const HORAS_ACCESO = 12;
 
@@ -101,7 +115,7 @@ export async function atenderTemario(request: Request, env: EnvTemario, fetchFn:
     const usuario = token ? await cuentaDelIdToken(env.FIREBASE_API_KEY, token, fetchFn) : null;
     if (!usuario) return json({ error: 'Inicia sesión con Google para leer los temas revisados.' }, 401, cabeceras);
     const caducidad = ahora() + HORAS_ACCESO * 3600;
-    const base = `${env.URL_WORKER.replace(/\/$/, '')}/t/${await prefijoAcceso(caducidad, env.CLAVE_CIFRADO)}/`;
+    const base = `${urlBase(request, env)}/t/${await prefijoAcceso(caducidad, env.CLAVE_CIFRADO)}/`;
     return json({ base, expira: caducidad }, 200, cabeceras);
   }
 
@@ -171,7 +185,7 @@ async function atenderAdmin(request: Request, url: URL, env: EnvTemario & { TEMA
   // Una base firmada de prueba (para comprobar el almacén sin cuenta de Google): 10 minutos.
   if (url.pathname === '/temario/admin/acceso' && request.method === 'GET') {
     const caducidad = Math.floor(Date.now() / 1000) + 600;
-    return json({ base: `${env.URL_WORKER.replace(/\/$/, '')}/t/${await prefijoAcceso(caducidad, env.CLAVE_CIFRADO)}/`, expira: caducidad }, 200, {});
+    return json({ base: `${urlBase(request, env)}/t/${await prefijoAcceso(caducidad, env.CLAVE_CIFRADO)}/`, expira: caducidad }, 200, {});
   }
 
   if (!url.pathname.startsWith('/temario/admin/f/')) return json({ error: 'No encontrado' }, 404, {});

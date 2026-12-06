@@ -135,8 +135,38 @@
     // sesión con Google. El manifiesto (títulos y tamaños, sin contenido) es público; los ficheros
     // salen de una dirección firmada que caduca (acceso()). La URL de siempre de cada PDF
     // (tercer-ejercicio/3A08.pdf) ya no existe: 404.html lleva a la página del tema.
-    var SERVIDOR = 'https://mcp.victorgutierrezmarcos.es';
-    var MANIFIESTO = SERVIDOR + '/temario/manifiesto';
+    // El almacén de los temas revisados (Worker del conector). Los operadores españoles bloquean en los
+    // partidos de LaLiga IP compartidas de Cloudflare, y las de mcp.… caen en esas listas: la conexión no
+    // falla, se queda colgada (6/12/2026). Si el primero no contesta en unos segundos, se prueba la
+    // dirección workers.dev del mismo Worker (otras IP); el que contesta se recuerda en la pestaña.
+    var SERVIDORES = ['https://mcp.victorgutierrezmarcos.es', 'https://prepara-con-claude.victorgutierrezmarcos.workers.dev'];
+    var ESPERA_SERVIDOR = 8000;
+    function pedirAlServidor(ruta, opciones) {
+        var orden = SERVIDORES.slice();
+        try {
+            var bueno = sessionStorage.getItem('tcee_servidor');
+            if (bueno && orden.indexOf(bueno) > 0) { orden.splice(orden.indexOf(bueno), 1); orden.unshift(bueno); }
+        } catch (e) { /* sin almacenamiento */ }
+        function intento(i) {
+            var servidor = orden[i];
+            var control = window.AbortController ? new AbortController() : null;
+            var plazo = control ? setTimeout(function () { control.abort(); }, ESPERA_SERVIDOR) : null;
+            var op = {};
+            for (var k in (opciones || {})) op[k] = opciones[k];
+            if (control) op.signal = control.signal;
+            // El plazo es hasta que llegan las cabeceras: el cuerpo (el manifiesto pesa medio mega) sigue sin límite.
+            return fetch(servidor + ruta, op).then(function (r) {
+                clearTimeout(plazo);
+                try { sessionStorage.setItem('tcee_servidor', servidor); } catch (e) { /* sin almacenamiento */ }
+                return r;
+            }, function (err) {
+                clearTimeout(plazo);
+                if (i + 1 < orden.length) return intento(i + 1);
+                throw err;
+            });
+        }
+        return intento(0);
+    }
     var PAGINA_TEMA = RAIZ + 'oposicion/temario/tema-revisado.html';
     // La versión antigua de cada tema sigue en la web: tercer-ejercicio/anterior/3A08.pdf (la guía del dictamen, igual).
     var GUIA_WEB = 'oposicion/temario/primer-ejercicio/esquema_dictamen_economico.pdf';
@@ -161,7 +191,7 @@
         var u = usuario();
         if (!u) return Promise.reject(new Error('sin sesión'));
         accesoGuardado = u.getIdToken().then(function (token) {
-            return fetch(SERVIDOR + '/temario/acceso', { headers: { Authorization: 'Bearer ' + token } });
+            return pedirAlServidor('/temario/acceso', { headers: { Authorization: 'Bearer ' + token } });
         }).then(function (r) {
             if (!r.ok) throw new Error('acceso ' + r.status);
             return r.json();
@@ -189,7 +219,7 @@
             } catch (e) { /* sin almacenamiento */ }
         }
         if (!manifiesto) {
-            manifiesto = fetch(MANIFIESTO)
+            manifiesto = pedirAlServidor('/temario/manifiesto')
                 .then(function (r) { return r.ok ? r.json() : null; })
                 .then(function (m) {
                     if (m && m.temas) { try { sessionStorage.setItem('tcee_revisados2', JSON.stringify({ t: Date.now(), m: m })); } catch (e) { /* lleno o bloqueado */ } }
