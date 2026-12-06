@@ -138,8 +138,10 @@
     // El almacén de los temas revisados (Worker del conector). Los operadores españoles bloquean en los
     // partidos de LaLiga IP compartidas de Cloudflare, y las de mcp.… caen en esas listas: la conexión no
     // falla, se queda colgada (6/12/2026). Si el primero no contesta en unos segundos, se prueba la
-    // dirección workers.dev del mismo Worker (otras IP); el que contesta se recuerda en la pestaña.
-    var SERVIDORES = ['https://mcp.victorgutierrezmarcos.es', 'https://prepara-con-claude.victorgutierrezmarcos.workers.dev'];
+    // dirección workers.dev del mismo Worker (otras IP) y, si tampoco, la copia en Google Cloud
+    // (nube/functions/src/temario.js: mismo almacén y misma firma, fuera de Cloudflare). El que
+    // contesta se recuerda en la pestaña.
+    var SERVIDORES = ['https://mcp.victorgutierrezmarcos.es', 'https://prepara-con-claude.victorgutierrezmarcos.workers.dev', 'https://europe-west1-web-vgm.cloudfunctions.net/temario'];
     var ESPERA_SERVIDOR = 8000;
     function pedirAlServidor(ruta, opciones) {
         var orden = SERVIDORES.slice();
