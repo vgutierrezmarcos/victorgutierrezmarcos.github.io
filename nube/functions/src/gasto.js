@@ -102,11 +102,13 @@ export async function cortarFacturacion(fetchFn = fetch) {
   if (!r.ok) throw new Error(`No se ha podido cortar la facturación: ${r.status} ${(await r.text()).slice(0, 300)}`);
 }
 
-export async function correoBrevo(clave, destino, asunto, html, fetchFn = fetch) {
+export async function correoBrevo(clave, destino, asunto, html, fetchFn = fetch, responderA = null, remitente = 'Gasto de Google Cloud') {
+  const datos = { sender: { name: remitente, email: 'newsletter@victorgutierrezmarcos.es' }, to: [{ email: destino }], subject: asunto, htmlContent: html };
+  if (responderA) datos.replyTo = { email: responderA };
   const r = await fetchFn('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: { 'api-key': clave, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ sender: { name: 'Gasto de Google Cloud', email: 'newsletter@victorgutierrezmarcos.es' }, to: [{ email: destino }], subject: asunto, htmlContent: html }),
+    body: JSON.stringify(datos),
   });
   if (!r.ok) throw new Error(`Brevo: ${r.status} ${(await r.text()).slice(0, 300)}`);
 }

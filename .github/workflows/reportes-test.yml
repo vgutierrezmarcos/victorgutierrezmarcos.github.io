@@ -1,11 +1,12 @@
 name: Reportes del test
 
-# Manda por correo a Víctor los reportes de «Reportar respuesta» de la app
-# (colección reportesTest de Firestore), uno por correo, y los marca como
-# enviados. Ver scripts/enviar-reportes-test.py.
+# Red de seguridad: desde el 6/12/2026 cada reporte lo manda al momento la función
+# «reporteTest» de Google Cloud (nube/functions/src/avisos.js). Una vez al día, esta
+# Action manda los que se hubieran quedado sin enviar (colección reportesTest con
+# enviado: false) y los marca. Ver scripts/enviar-reportes-test.py.
 on:
   schedule:
-    - cron: '41 * * * *'
+    - cron: '41 6 * * *'
   workflow_dispatch:
 
 concurrency:

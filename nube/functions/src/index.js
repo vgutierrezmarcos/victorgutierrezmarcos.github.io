@@ -1,15 +1,21 @@
 // Funciones de Google Cloud del proyecto web-vgm (despliegue: cd nube && npx firebase-tools deploy --only functions).
 //   temario  copia en Google del servidor de temas revisados (tercera vía si Cloudflare no contesta)
 //   gasto    vigilancia del gasto: correo con cada subida y corte a los 5 €
+//   reporteTest, sugerencia, sugerenciaOposicion   correos al momento de reportes del test y sugerencias (avisos.js)
+//   lanzarProceso  cada 2 minutos lanza la Action «Leer el proceso selectivo» (en lugar de cron-job.org)
 import { Readable } from 'node:stream';
 import { onRequest } from 'firebase-functions/v2/https';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { atender } from './temario.js';
 import { leerObjeto } from './r2.js';
 import { procesar, desgloseBigQuery, cortarFacturacion, correoBrevo } from './gasto.js';
+import { asuntoReporte, correoReporte, asuntoSugerencia, correoSugerencia } from './avisos.js';
+import { tocaLanzar, lanzarAction } from './proceso.js';
 
 initializeApp();
 const db = getFirestore();
@@ -69,5 +75,52 @@ export const gasto = onMessagePublished(
       },
     );
     console.log('gasto', JSON.stringify(hecho));
+  },
+);
+
+// ---- Correos al momento (avisos.js) ----
+
+const confR2 = () => ({ cuenta: CUENTA_CLOUDFLARE, bucket: 'tcee-temario', id: R2_ID.value().trim(), secreto: R2_SECRETO.value().trim() });
+let banco = { t: 0, porId: null };
+async function preguntaDelBanco(id) {
+  if (!banco.porId || Date.now() - banco.t > 3600000) {
+    const r = await fetch('https://www.victorgutierrezmarcos.es/oposicion/temario/primer-ejercicio/test/preguntas.json');
+    banco = { t: Date.now(), porId: new Map((await r.json()).preguntas.map((p) => [p.id, p])) };
+  }
+  return banco.porId.get(id);
+}
+async function explicacionDe(examen, id) {
+  const r = await leerObjeto(confR2(), `oposicion/temario/primer-ejercicio/test/explicaciones/${examen}.json`);
+  if (!r.ok) return null;
+  return (await r.json()).explicaciones?.[String(id)] ?? null;
+}
+const aContacto = (asunto, html, responderA) => correoBrevo(BREVO_API_KEY.value().trim(), CORREO_AVISOS, asunto, html, fetch, responderA, 'Avisos de la web');
+const OPC_AVISO = { region: REGION, maxInstances: 2, retry: false, secrets: [BREVO_API_KEY, R2_ID, R2_SECRETO] };
+
+export const reporteTest = onDocumentCreated({ ...OPC_AVISO, document: 'reportesTest/{id}' }, async (evento) => {
+  const r = evento.data?.data();
+  if (!r || r.enviado) return;
+  const [p, e] = await Promise.all([preguntaDelBanco(r.pregunta).catch(() => null), explicacionDe(r.examen, r.pregunta).catch(() => null)]);
+  const creado = r.creado?.toDate ? r.creado.toDate().toISOString() : r.creado;
+  await aContacto(asuntoReporte(r), correoReporte({ ...r, creado }, p, e), r.correo);
+  await evento.data.ref.update({ enviado: true });
+});
+
+async function avisarSugerencia(evento, oposicion) {
+  const s = evento.data?.data();
+  if (!s) return;
+  await aContacto(asuntoSugerencia(s), correoSugerencia(s, oposicion));
+}
+export const sugerencia = onDocumentCreated({ ...OPC_AVISO, document: 'users/{uid}/sugerencias/{id}' }, (evento) => avisarSugerencia(evento, 'tcee'));
+export const sugerenciaOposicion = onDocumentCreated({ ...OPC_AVISO, document: 'users/{uid}/oposiciones/{op}/sugerencias/{id}' }, (evento) => avisarSugerencia(evento, evento.params.op));
+
+// ---- Disparador de la Action del proceso selectivo (proceso.js) ----
+
+const GITHUB_ACTIONS = defineSecret('GITHUB_ACTIONS');
+export const lanzarProceso = onSchedule(
+  { schedule: 'every 2 minutes', timeZone: 'Europe/Madrid', region: REGION, maxInstances: 1, retryCount: 0, memory: '128MiB', secrets: [GITHUB_ACTIONS] },
+  async () => {
+    if (!tocaLanzar()) return;
+    await lanzarAction(GITHUB_ACTIONS.value().trim());
   },
 );
