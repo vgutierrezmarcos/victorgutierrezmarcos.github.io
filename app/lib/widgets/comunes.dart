@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,7 @@ import '../core/providers.dart';
 import '../theme/app_theme.dart';
 import 'boton_oposicion.dart';
 import 'sincronizar.dart';
+import '../features/mas/reportar_error_page.dart';
 
 /// Una subpestaña de un bloque (Estudiar, Cantes): su texto, su icono y, si
 /// aporta, una cifra («177», «1.004 preguntas»); [cifraCorta] es la que cabe
@@ -506,15 +509,51 @@ class Contador extends StatelessWidget {
       );
 }
 
-class Cargando extends StatelessWidget {
-  const Cargando({super.key, this.texto});
+/// Rueda de carga; si tarda más de [avisarTras], ofrece avisar del problema.
+class Cargando extends StatefulWidget {
+  const Cargando({super.key, this.texto, this.avisarTras = const Duration(seconds: 30)});
   final String? texto;
+  final Duration avisarTras;
+  @override
+  State<Cargando> createState() => _CargandoState();
+}
+
+class _CargandoState extends State<Cargando> {
+  Timer? _reloj;
+  bool _tarda = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reloj = Timer(widget.avisarTras, () {
+      if (mounted) setState(() => _tarda = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _reloj?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const CircularProgressIndicator(),
-          if (texto != null) ...[const SizedBox(height: 12), Text(texto!, style: context.textos.bodySmall)],
-        ]),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const CircularProgressIndicator(),
+            if (widget.texto != null) ...[const SizedBox(height: 12), Text(widget.texto!, style: context.textos.bodySmall)],
+            if (_tarda) ...[
+              const SizedBox(height: 16),
+              Text('¿No termina de cargar? Prueba a volver atrás y entrar de nuevo, o', textAlign: TextAlign.center, style: context.textos.bodySmall),
+              TextButton.icon(
+                onPressed: () => abrirReporteError(context, detalle: 'Se queda cargando: «${widget.texto ?? 'cargando'}» durante más de ${widget.avisarTras.inSeconds} s.', donde: ModalRoute.of(context)?.settings.name ?? ''),
+                icon: const Icon(Icons.bug_report_outlined, size: 18),
+                label: const Text('Avisar del problema'),
+              ),
+            ],
+          ]),
+        ),
       );
 }
 
@@ -541,10 +580,15 @@ class ErrorVista extends StatelessWidget {
               const SizedBox(height: 8),
               SelectableText('$error', textAlign: TextAlign.center, style: context.textos.labelSmall?.copyWith(color: context.colores.textoClaro)),
             ],
-            if (reintentar != null) ...[
-              const SizedBox(height: 16),
-              OutlinedButton(onPressed: reintentar, child: const Text('Reintentar')),
-            ],
+            const SizedBox(height: 16),
+            Wrap(spacing: 10, runSpacing: 8, alignment: WrapAlignment.center, children: [
+              if (reintentar != null) OutlinedButton(onPressed: reintentar, child: const Text('Reintentar')),
+              TextButton.icon(
+                onPressed: () => abrirReporteError(context, detalle: 'No se pudo cargar el contenido: $error', donde: ModalRoute.of(context)?.settings.name ?? ''),
+                icon: const Icon(Icons.bug_report_outlined, size: 18),
+                label: const Text('Avisar del problema'),
+              ),
+            ]),
           ]),
         ),
       );

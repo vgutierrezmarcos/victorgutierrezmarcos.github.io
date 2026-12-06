@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -54,6 +55,15 @@ Future<void> main() async {
       // En el navegador la caché sin conexión puede no estar disponible (p. ej. ventana privada).
     }
     firebaseDisponible = true;
+    // App Check en modo «solo medir» (6/12/2026): Firebase cuenta qué peticiones vienen de la app
+    // auténtica (Play Integrity en Android, reCAPTCHA Enterprise en el navegador). Ningún servicio
+    // lo exige todavía; sin esperar, para no retrasar el arranque.
+    unawaited(FirebaseAppCheck.instance
+        .activate(
+          androidProvider: kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
+          webProvider: ReCaptchaEnterpriseProvider(claveRecaptchaAppCheck),
+        )
+        .catchError((Object e) => debugPrint('App Check: $e')));
     // Avisos push de las novedades del proceso (Android).
     unawaited(iniciarPushProceso());
   } catch (e) {

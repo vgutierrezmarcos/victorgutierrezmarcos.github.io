@@ -31,6 +31,7 @@ import '../plan/proceso_page.dart';
 import '../inicio/permisos_sheet.dart';
 import '../guia/guia.dart';
 import 'ayuda_videos.dart';
+import 'reportar_error_page.dart';
 
 /// Más: lo que no es del día a día. Preparador (o Mi preparador), cuenta,
 /// contenido, ajustes y acerca de. (Convocatoria y horario están en Organización.)
@@ -238,6 +239,7 @@ class MasPage extends ConsumerWidget {
           GrupoFilas(children: [
           _fila(context, Icons.explore_outlined, 'Guía de la app', 'Dónde está cada cosa, en unos pocos pasos', () => ref.read(guiaProvider.notifier).empezar()),
           _fila(context, Icons.rate_review_outlined, 'Mis sugerencias', 'Lo que has propuesto mejorar en los temas y las fichas, y en qué ha quedado', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MisSugerenciasPage()))),
+          _fila(context, Icons.bug_report_outlined, 'Reportar un error', 'Si algo no funciona, cuéntamelo y lo intentaré arreglar', () => abrirReporteError(context, donde: 'Más')),
           _fila(context, Icons.play_circle_outline, 'Ayuda en vídeo', 'Cómo se pide una clase, el cronograma, la pizarra… en un minuto', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AyudaVideosPage()))),
           ]),
           const TituloSeccion('Acerca de'),

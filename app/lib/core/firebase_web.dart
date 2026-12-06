@@ -19,3 +19,7 @@ const opcionesFirebaseWeb = FirebaseOptions(
 /// consola de Firebase → Configuración del proyecto → Tus apps → app web →
 /// «measurementId». Mientras sea null, en el navegador no se mide nada.
 const String? measurementIdWeb = null;
+
+/// Clave de reCAPTCHA Enterprise de App Check para la app en el navegador
+/// (pública: solo vale en victorgutierrezmarcos.es; 6/12/2026).
+const claveRecaptchaAppCheck = '6Lfc60AuAAAAAI4VFUScQaHKxqpuHfiuRcKJ-l79';

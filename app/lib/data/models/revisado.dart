@@ -49,6 +49,9 @@ class AccesoTemario {
   static int _expira = 0;
   static Future<bool>? _enCurso;
 
+  /// Por qué servidor salió la última base (para «Reportar un error»).
+  static String get servidor => _servidorBueno;
+
   /// La base vigente ('' si no hay sesión o aún no se ha pedido).
   static String get base => vigente ? _base : '';
 

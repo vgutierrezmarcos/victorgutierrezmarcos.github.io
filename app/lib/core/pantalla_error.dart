@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../features/mas/reportar_error_page.dart';
+
 /// Lo que se ve cuando una pantalla falla al construirse. Sin esto, Flutter
 /// pinta un rectángulo gris (en la versión publicada) y no hay manera de
 /// salir ni de saber qué ha pasado: aquí se explica, se enseña el error tal
@@ -38,7 +40,7 @@ class PantallaError extends StatelessWidget {
                   const Text('Esta pantalla ha fallado', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF2B1A3A))),
                   const SizedBox(height: 8),
                   const Text(
-                    'Es un error de la app, no tuyo: tus datos están a salvo. Vuelve atrás y prueba otra vez; si se repite, cuéntanoslo copiando el texto de abajo.',
+                    'Es un error de la app, no tuyo: tus datos están a salvo. Vuelve atrás y prueba otra vez; si se repite, pulsa «Reportar este error».',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 14, color: Color(0xFF4A3B58), height: 1.4),
                   ),
@@ -53,6 +55,7 @@ class PantallaError extends StatelessWidget {
                   Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
                     if (nav != null && nav.canPop()) FilledButton.icon(onPressed: () => nav.pop(), icon: const Icon(Icons.arrow_back, size: 18), label: const Text('Volver')),
                     if (alInicio != null) OutlinedButton.icon(onPressed: alInicio, icon: const Icon(Icons.home_outlined, size: 18), label: const Text('Ir al inicio')),
+                    if (nav != null) OutlinedButton.icon(onPressed: () => abrirReporteError(context, detalle: 'Ha fallado una pantalla: $error'), icon: const Icon(Icons.bug_report_outlined, size: 18), label: const Text('Reportar este error')),
                   ]),
                 ]),
               ),

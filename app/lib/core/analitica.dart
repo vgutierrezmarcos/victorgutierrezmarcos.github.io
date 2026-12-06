@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'analitica_io.dart' if (dart.library.js_interop) 'analitica_web.dart' as impl;
+import 'reporte_error.dart';
 
 /// Estadísticas de uso anónimas (Firebase Analytics) e informes de errores
 /// (Crashlytics), **solo si el usuario lo activa** (Más → Ajustes). Mientras
@@ -52,10 +53,12 @@ abstract class Analitica {
     final anterior = FlutterError.onError;
     FlutterError.onError = (detalles) {
       (anterior ?? FlutterError.presentError)(detalles);
+      ReporteErrores.apuntar(detalles.exception, detalles.stack);
       error(detalles.exception, detalles.stack);
     };
     final previo = PlatformDispatcher.instance.onError;
     PlatformDispatcher.instance.onError = (e, pila) {
+      ReporteErrores.apuntar(e, pila);
       error(e, pila, fatal: true);
       return previo?.call(e, pila) ?? false;
     };
