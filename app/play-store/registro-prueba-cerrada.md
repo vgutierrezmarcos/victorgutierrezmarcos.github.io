@@ -60,6 +60,7 @@ Sirve para contestar el formulario **«Solicitar acceso a producción»** cuando
 | 25 nov. 2026 | 1.26.0 (69) | Lanzamiento conjunto, a la vez en prueba cerrada y producción: los 90 temas revisados del 3.er ejercicio, sus fichas y la guía del dictamen con cuenta de Google; burbuja de EconomIA; banco de test de EconomIA; «Sugerir una mejora»; transcripción del cante y pizarra grabada; clases presenciales u online con temas. |
 | 25 nov. 2026 | 1.27.0 (70) | A prueba cerrada y producción a la vez: banco de EconomIA en el test, búsqueda de preparador con presentación y modalidad flexible, informe del último cante en la burbuja. Aprobada el 25-26 nov. |
 | 26 nov. 2026 | 1.28.0 (71) | A prueba cerrada y producción a la vez: temas revisados, explicaciones del test y autoevaluación desde el almacén privado del conector (dirección firmada con la cuenta de Google); pizarra con barra movible y rechazo de la palma; mini reloj de la clase; avisos de la clase con su tiempo de esquema; aceptar reserva con un toque. Al aprobarse: el cierre de LANZAMIENTO.md («Temas revisados protegidos»). |
+| 6 dic. 2026 | 1.28.1 (72) | Temas revisados por tres vías (mcp, workers.dev y Google Cloud) para que no se queden cargando cuando los operadores bloquean IP de Cloudflare en los partidos de LaLiga; paleta de la pizarra que se pega a cualquier borde. A la vez a prueba cerrada y producción. |
 
 ## Cambios durante la prueba (problema o comentario → qué se hizo)
 
