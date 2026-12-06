@@ -7,6 +7,7 @@ Play desde el 26 oct. 2026 (1.19.2, 57); esa novedad ya salió. Norma de Víctor
 
 ## Para la siguiente versión en Google Play (1.28.0 publicada el 26 nov.)
 
+- (6 dic., 1.28.1) Temas revisados: ya no se quedan «cargando» los días de partido. Los operadores (Movistar, DIGI, Vodafone, Orange, MásMóvil) bloquean en los partidos de LaLiga IP compartidas de Cloudflare y las del servidor de los temas caían en esas listas; ahora la app prueba sola otras dos vías (workers.dev y una copia en Google Cloud)
 - (26 nov., siguiente versión) Pizarra y notas del preparador: mantén pulsada la paleta (herramientas y colores) y arrástrala; al soltarla se pega al borde más cercano (arriba, abajo, a la izquierda o a la derecha) y en los lados se pone en columna, con las puntas mirando al papel; soltada sobre la barra, vuelve a ella. Los ajustes de cada herramienta se abren tocándola otra vez
 
 ## Publicado el 26 nov. 2026 (1.28.0 en producción)

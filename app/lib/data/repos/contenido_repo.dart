@@ -117,12 +117,14 @@ class ContenidoRepo {
     try {
       return ManifiestoRevisados.fromJson(await _http.json(urlManifiestoRevisados, preferirCache: !forzar, forzar: forzar));
     } catch (_) {
-      // El principal no contesta (bloqueos de LaLiga a IP de Cloudflare): por workers.dev, con la misma caché.
-      try {
-        return ManifiestoRevisados.fromJson(await _http.json(urlManifiestoRevisadosAlternativa, forzar: true, clave: urlManifiestoRevisados));
-      } catch (_) {
-        return ManifiestoRevisados.vacio;
+      // El principal no contesta (bloqueos de LaLiga a IP de Cloudflare): por workers.dev y, si
+      // tampoco, por Google Cloud, con la misma caché.
+      for (final url in urlsManifiestoRevisadosAlternativas) {
+        try {
+          return ManifiestoRevisados.fromJson(await _http.json(url, forzar: true, clave: urlManifiestoRevisados));
+        } catch (_) {}
       }
+      return ManifiestoRevisados.vacio;
     }
   }
 

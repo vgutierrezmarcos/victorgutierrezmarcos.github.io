@@ -21,15 +21,19 @@ const _servidor = 'https://mcp.victorgutierrezmarcos.es';
 /// contesta, se prueba este; la base firmada sale del que conteste.
 const _servidorAlternativo = 'https://prepara-con-claude.victorgutierrezmarcos.workers.dev';
 
+/// La copia en Google Cloud (nube/functions/src/temario.js): mismo almacén y misma
+/// firma, fuera de Cloudflare, por si se bloquean las dos anteriores.
+const _servidorGoogle = 'https://europe-west1-web-vgm.cloudfunctions.net/temario';
+
 /// Por orden: el que contestó la última vez, primero.
-List<String> get _servidores => _servidorBueno == _servidorAlternativo ? const [_servidorAlternativo, _servidor] : const [_servidor, _servidorAlternativo];
+List<String> get _servidores => [_servidorBueno, ...[_servidor, _servidorAlternativo, _servidorGoogle].where((s) => s != _servidorBueno)];
 String _servidorBueno = _servidor;
 
 /// Dónde lee la app el manifiesto (caché del conector: 5 minutos).
 const urlManifiestoRevisados = '$_servidor/temario/manifiesto';
 
-/// El manifiesto por la dirección alternativa (se guarda en la caché con la clave de la principal).
-const urlManifiestoRevisadosAlternativa = '$_servidorAlternativo/temario/manifiesto';
+/// El manifiesto por las direcciones alternativas, por orden (se guarda en la caché con la clave de la principal).
+const urlsManifiestoRevisadosAlternativas = ['$_servidorAlternativo/temario/manifiesto', '$_servidorGoogle/temario/manifiesto'];
 
 /// Rutas del almacén privado de otros materiales exclusivos (no están en la web).
 String rutaExplicaciones(String examen) => 'oposicion/temario/primer-ejercicio/test/explicaciones/${Uri.encodeComponent(examen)}.json';
