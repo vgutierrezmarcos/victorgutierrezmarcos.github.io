@@ -16,6 +16,8 @@ function initAuth() {
     if (!firebase.apps.length) {
         firebase.initializeApp(firebaseConfig);
     }
+    // App Check (firebase-config.js): si la última vez había sesión, desde ya.
+    try { if (localStorage.getItem('tcee_sesion') === '1' && typeof activarAppCheck === 'function') activarAppCheck(); } catch (e) { /* sin almacenamiento */ }
 
     // Referencia a Auth
     const auth = firebase.auth();
@@ -26,6 +28,8 @@ function initAuth() {
 
     // Observador de estado de autenticación
     auth.onAuthStateChanged((user) => {
+        try { if (user) localStorage.setItem('tcee_sesion', '1'); else localStorage.removeItem('tcee_sesion'); } catch (e) { /* sin almacenamiento */ }
+        if (user && typeof activarAppCheck === 'function') activarAppCheck();
         if (user) {
             console.log('Usuario conectado:', user.displayName);
             updateUIForLogin(user);
@@ -227,7 +231,7 @@ function cargarFirestore() {
     if (!cargarFirestore.promesa) {
         cargarFirestore.promesa = new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src = 'https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js';
+            script.src = 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js';
             script.onload = resolve;
             script.onerror = () => { cargarFirestore.promesa = null; reject(new Error('No se pudo cargar Firestore')); };
             document.head.appendChild(script);
