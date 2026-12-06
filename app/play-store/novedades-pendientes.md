@@ -5,10 +5,15 @@ publican **juntas, en una sola novedad**, cada vez que una versión llega a Goog
 Play (solo con lo que importe al opositor). La app está en producción en Google
 Play desde el 26 oct. 2026 (1.19.2, 57); esa novedad ya salió. Norma de Víctor del 21 oct. 2026: en Novedades solo lo relevante.
 
-## Para la siguiente versión en Google Play (1.28.0 publicada el 26 nov.)
+## Para la siguiente versión en Google Play (1.28.1 publicada el 6 dic.)
 
 - (6 dic., 1.28.2) «Reportar un error»: en Más, en la pantalla de fallo y en cualquier carga que no termina («Avisar del problema»); cuentas qué ha pasado, dejas tu correo si quieres respuesta y me llega al momento con los datos técnicos para arreglarlo
 - (6 dic., 1.28.2, por dentro) App Check en modo «solo medir» (Play Integrity y reCAPTCHA Enterprise)
+
+## Publicado el 6 dic. 2026 (1.28.1 en producción)
+
+Novedad en `novedades.json`: «Versión 1.28.1 de la app en Google Play: los temas revisados ya no se quedan cargando los días de partido y la paleta de la pizarra se pega al borde que quieras». Resumía:
+
 - (6 dic., 1.28.1) Temas revisados: ya no se quedan «cargando» los días de partido. Los operadores (Movistar, DIGI, Vodafone, Orange, MásMóvil) bloquean en los partidos de LaLiga IP compartidas de Cloudflare y las del servidor de los temas caían en esas listas; ahora la app prueba sola otras dos vías (workers.dev y una copia en Google Cloud)
 - (26 nov., siguiente versión) Pizarra y notas del preparador: mantén pulsada la paleta (herramientas y colores) y arrástrala; al soltarla se pega al borde más cercano (arriba, abajo, a la izquierda o a la derecha) y en los lados se pone en columna, con las puntas mirando al papel; soltada sobre la barra, vuelve a ella. Los ajustes de cada herramienta se abren tocándola otra vez
 
