@@ -120,7 +120,7 @@ export const sugerenciaOposicion = onDocumentCreated({ ...OPC_AVISO, document: '
 
 const GITHUB_ACTIONS = defineSecret('GITHUB_ACTIONS');
 export const lanzarProceso = onSchedule(
-  { schedule: 'every 2 minutes', timeZone: 'Europe/Madrid', region: REGION, maxInstances: 1, retryCount: 0, memory: '128MiB', secrets: [GITHUB_ACTIONS] },
+  { schedule: 'every 2 minutes', timeZone: 'Europe/Madrid', region: REGION, maxInstances: 1, retryCount: 0, memory: '256MiB', secrets: [GITHUB_ACTIONS] },
   async () => {
     if (!tocaLanzar()) return;
     await lanzarAction(GITHUB_ACTIONS.value().trim());
