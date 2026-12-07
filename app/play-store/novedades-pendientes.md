@@ -5,7 +5,12 @@ publican **juntas, en una sola novedad**, cada vez que una versión llega a Goog
 Play (solo con lo que importe al opositor). La app está en producción en Google
 Play desde el 26 oct. 2026 (1.19.2, 57); esa novedad ya salió. Norma de Víctor del 21 oct. 2026: en Novedades solo lo relevante.
 
-## Para la siguiente versión en Google Play (1.28.1 publicada el 6 dic.)
+## Para la siguiente versión en Google Play (1.28.2 publicada el 7 dic.)
+
+
+## Publicado el 7 dic. 2026 (1.28.2 en producción)
+
+Novedad en `novedades.json`: «Versión 1.28.2 de la app en Google Play y en la web: Reportar un error». Resumía:
 
 - (6 dic., 1.28.2) «Reportar un error»: en Más, en la pantalla de fallo y en cualquier carga que no termina («Avisar del problema»); cuentas qué ha pasado, dejas tu correo si quieres respuesta y me llega al momento con los datos técnicos para arreglarlo
 - (6 dic., 1.28.2, por dentro) App Check en modo «solo medir» (Play Integrity y reCAPTCHA Enterprise)
