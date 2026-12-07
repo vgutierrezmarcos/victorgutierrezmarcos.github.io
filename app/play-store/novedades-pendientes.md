@@ -10,14 +10,14 @@ Play desde el 26 oct. 2026 (1.19.2, 57); esa novedad ya salió. Norma de Víctor
 
 ## Publicado el 7 dic. 2026 (1.28.2 en producción)
 
-Novedad en `novedades.json`: «Versión 1.28.2 de la app en Google Play y en la web: Reportar un error». Resumía:
+Novedad en `novedades.json` (una sola para la 1.28.1 y la 1.28.2, a petición de Víctor): «Versión 1.28.2 de la app en Google Play: temas que no se quedan cargando los días de partido, Reportar un error y paleta de la pizarra en cualquier borde». Resumía:
 
 - (6 dic., 1.28.2) «Reportar un error»: en Más, en la pantalla de fallo y en cualquier carga que no termina («Avisar del problema»); cuentas qué ha pasado, dejas tu correo si quieres respuesta y me llega al momento con los datos técnicos para arreglarlo
 - (6 dic., 1.28.2, por dentro) App Check en modo «solo medir» (Play Integrity y reCAPTCHA Enterprise)
 
 ## Publicado el 6 dic. 2026 (1.28.1 en producción)
 
-Novedad en `novedades.json`: «Versión 1.28.1 de la app en Google Play: los temas revisados ya no se quedan cargando los días de partido y la paleta de la pizarra se pega al borde que quieras». Resumía:
+Su novedad se unió a la de la 1.28.2 (7 dic.). Resumía:
 
 - (6 dic., 1.28.1) Temas revisados: ya no se quedan «cargando» los días de partido. Los operadores (Movistar, DIGI, Vodafone, Orange, MásMóvil) bloquean en los partidos de LaLiga IP compartidas de Cloudflare y las del servidor de los temas caían en esas listas; ahora la app prueba sola otras dos vías (workers.dev y una copia en Google Cloud)
 - (26 nov., siguiente versión) Pizarra y notas del preparador: mantén pulsada la paleta (herramientas y colores) y arrástrala; al soltarla se pega al borde más cercano (arriba, abajo, a la izquierda o a la derecha) y en los lados se pone en columna, con las puntas mirando al papel; soltada sobre la barra, vuelve a ella. Los ajustes de cada herramienta se abren tocándola otra vez
