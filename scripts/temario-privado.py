@@ -45,6 +45,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import texto_pdf  # noqa: E402  (scripts/texto_pdf.py)
+
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKER = 'https://mcp.victorgutierrezmarcos.es'
 WEB = 'https://www.victorgutierrezmarcos.es/'
@@ -174,6 +177,10 @@ def main():
             ficheros[ruta] = (lambda d=datos: d, hashlib.sha256(datos).hexdigest()[:40])
         else:
             ficheros[ruta] = (lambda r=ruta: git.leer(r), git.blobs[ruta][0])
+    # El texto de cada PDF con la caja de cada palabra (scripts/texto_pdf.py), para la lupa del lector
+    # de la app: <ruta sin .pdf>.texto.json. Su huella sale de la del PDF: solo se rehace si cambia.
+    for ruta in [r for r in privados if r.endswith('.pdf')]:
+        ficheros[ruta[:-4] + '.texto.json'] = (lambda r=ruta: texto_pdf.a_json(texto_pdf.texto_pdf(git.leer(r))), 't1-' + git.blobs[ruta][0][:37])
     faltan = sorted(g for g in graficos if g not in git.blobs)
     for g in graficos:
         if g in git.blobs:

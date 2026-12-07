@@ -7,6 +7,7 @@ Play desde el 26 oct. 2026 (1.19.2, 57); esa novedad ya salió. Norma de Víctor
 
 ## Para la siguiente versión en Google Play (1.28.2 publicada el 7 dic.)
 
+- (7 dic., 1.28.3) Lector de temas: buscar dentro del tema con la lupa o Ctrl+F (en el PDF y en la versión web; sin mayúsculas ni acentos; «3 de 12», flechas y lista de resultados con su página), al soltar rápido el dedo el tema sigue deslizándose y pasa varias páginas, barra lateral para arrastrar hasta cualquier página y teclado (flechas, AvPág/RePág, espacio, Inicio y Fin)
 
 ## Publicado el 7 dic. 2026 (1.28.2 en producción)
 

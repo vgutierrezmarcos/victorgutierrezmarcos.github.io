@@ -74,6 +74,94 @@ document.addEventListener('click', function (e) {
 </script>
 ''';
 
+/// Búsqueda dentro del tema (lupa y Ctrl+F del lector; 7/12/2026): la app
+/// llama a `tceeBuscar(texto)` (resalta y devuelve los fragmentos en JSON),
+/// `tceeIr(n)` y `tceeLimpiar()`. Sin mayúsculas ni acentos. Ctrl+F, F3 y
+/// Escape dentro del documento se avisan a la app (canal `TceeApp` en el
+/// móvil; `postMessage` al marco padre en la web).
+const scriptBusquedaApp = '''
+<style id="tcee-app-busqueda-estilo">
+mark.tcee-busq { background: rgba(255, 212, 0, .55); color: inherit; padding: 0; border-radius: 2px; }
+mark.tcee-busq.tcee-actual { background: rgba(255, 152, 0, .85); outline: 2px solid #e65100; }
+</style>
+<script id="tcee-app-busqueda">
+(function () {
+  var marcas = [], actual = -1;
+  function plegar(s) {
+    var r = '';
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i).toLowerCase(), d = c.normalize ? c.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '') : c;
+      r += d.length === 1 ? d : c.charAt(0);
+    }
+    return r;
+  }
+  function avisar(tipo) {
+    if (window.TceeApp && window.TceeApp.postMessage) window.TceeApp.postMessage(tipo);
+    else if (window.parent && window.parent !== window) window.parent.postMessage({ tcee: tipo }, '*');
+  }
+  document.addEventListener('keydown', function (e) {
+    var k = (e.key || '').toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 'f') { e.preventDefault(); avisar('buscar'); }
+    else if (k === 'f3' || ((e.ctrlKey || e.metaKey) && k === 'g')) { e.preventDefault(); avisar(e.shiftKey ? 'anterior' : 'siguiente'); }
+    else if (k === 'escape' && marcas.length) { avisar('cerrar'); }
+  }, true);
+  window.tceeLimpiar = function () {
+    for (var i = 0; i < marcas.length; i++) {
+      var m = marcas[i], p = m.parentNode;
+      if (!p) continue;
+      p.replaceChild(document.createTextNode(m.textContent), m);
+      p.normalize();
+    }
+    marcas = []; actual = -1;
+  };
+  window.tceeIr = function (n) {
+    if (!marcas.length) return -1;
+    if (actual >= 0 && marcas[actual]) marcas[actual].classList.remove('tcee-actual');
+    actual = ((n % marcas.length) + marcas.length) % marcas.length;
+    marcas[actual].classList.add('tcee-actual');
+    marcas[actual].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return actual;
+  };
+  window.tceeBuscar = function (texto) {
+    window.tceeLimpiar();
+    var q = plegar(String(texto || '').replace(/\\s+/g, ' ').trim());
+    if (q.length < 2) return JSON.stringify({ n: 0, f: [] });
+    var raiz = document.querySelector('.tema-documento') || document.body;
+    var w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentNode;
+        if (!p || /^(SCRIPT|STYLE|NOSCRIPT)\$/.test(p.nodeName)) return NodeFilter.FILTER_REJECT;
+        if (p.closest && p.closest('.tema-indice')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var nodos = [], n, frag = [];
+    while ((n = w.nextNode())) nodos.push(n);
+    for (var i = 0; i < nodos.length && marcas.length < 500; i++) {
+      var nodo = nodos[i], t = nodo.nodeValue, pl = plegar(t), pos = [], desde = 0, j;
+      while ((j = pl.indexOf(q, desde)) >= 0) { pos.push(j); desde = j + q.length; }
+      // De atrás adelante, para no mover las posiciones pendientes.
+      var nuevas = [];
+      for (var k = pos.length - 1; k >= 0; k--) {
+        var resto = nodo.splitText(pos[k]);
+        resto.splitText(q.length);
+        var m = document.createElement('mark');
+        m.className = 'tcee-busq';
+        resto.parentNode.replaceChild(m, resto);
+        m.appendChild(resto);
+        var a = Math.max(0, pos[k] - 50), b = Math.min(t.length, pos[k] + q.length + 50);
+        var antes = (a > 0 ? '… ' : '') + t.slice(a, pos[k]);
+        nuevas.unshift({ m: m, f: { t: antes + t.slice(pos[k], pos[k] + q.length) + t.slice(pos[k] + q.length, b) + (b < t.length ? ' …' : ''), i: antes.length, j: antes.length + q.length } });
+      }
+      for (var x = 0; x < nuevas.length; x++) { marcas.push(nuevas[x].m); frag.push(nuevas[x].f); }
+    }
+    if (marcas.length) window.tceeIr(0);
+    return JSON.stringify({ n: marcas.length, f: frag });
+  };
+})();
+</script>
+''';
+
 /// [urlDocumento]: URL del HTML en el CDN (con el nombre del fichero). Con
 /// [oscuro], la página sale en el tema oscuro de la web (`data-theme="dark"`
 /// en `<html>`, que en la web pone search-ui.js: aquí no se carga).
@@ -118,7 +206,7 @@ String prepararHtmlRevisado(String html, {required String urlDocumento, bool osc
   final cierreHead = h.toLowerCase().indexOf('</head>');
   h = cierreHead < 0 ? '$_estiloApp$h' : h.replaceRange(cierreHead, cierreHead, _estiloApp);
   final cierreBody = h.toLowerCase().lastIndexOf('</body>');
-  h = cierreBody < 0 ? '$h$_scriptApp' : h.replaceRange(cierreBody, cierreBody, _scriptApp);
+  h = cierreBody < 0 ? '$h$_scriptApp$scriptBusquedaApp' : h.replaceRange(cierreBody, cierreBody, '$_scriptApp$scriptBusquedaApp');
   return h;
 }
 

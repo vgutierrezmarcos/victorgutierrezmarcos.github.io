@@ -95,6 +95,10 @@ Static website for the Spanish civil service exam "Oposición a Técnico Comerci
 ## Commands
 
 ```bash
+# Text index of every topic PDF for the app reader's search (magnifier and Ctrl+F): <pdf without .pdf>.texto.json next to each PDF
+# (words of each page with their boxes). texto-pdfs.yml regenerates them when a PDF changes; temario-privado.py does it for revised topics
+python3 scripts/texto_pdf.py
+
 # Rebuild search index after content changes
 node build-search-index.js
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfx/pdfx.dart';
@@ -12,11 +13,18 @@ import '../cantar/pizarra_formas.dart';
 import '../cantar/pizarra_tinta.dart';
 import '../cantar/pizarra_trazos.dart';
 import 'anotaciones.dart';
+import 'busqueda_tema.dart';
 
 /// Para mover el visor desde fuera (la barra de páginas del tema).
 class ControladorVisor {
   _VisorTemaState? _estado;
   void irAPagina(int n) => _estado?._irAPagina(n);
+
+  /// Lleva a la vista un resultado de la búsqueda.
+  void mostrar(ResultadoBusqueda r) => _estado?._mostrar(r);
+
+  /// Pone el foco del teclado en el visor (flechas, AvPág…).
+  void enfocar() => _estado?._foco.requestFocus();
 
   /// Las anotaciones de cada página (para descargar el tema anotado).
   Map<int, List<Trazo>> get anotaciones => _estado?._anotacionesVisibles ?? const {};
@@ -38,9 +46,15 @@ class VisorTema extends StatefulWidget {
     this.alCambiarPagina,
     this.alCargar,
     this.alAcabar,
+    this.resaltados = const [],
+    this.resaltadoActual = -1,
   });
 
   final PdfDocument documento;
+
+  /// Coincidencias de la búsqueda (se resaltan) y la que está elegida.
+  final List<ResultadoBusqueda> resaltados;
+  final int resaltadoActual;
 
   /// Dónde se guardan las anotaciones (null: sin cuenta, solo se leen... nada).
   final FuentePizarra? fuente;
@@ -71,7 +85,7 @@ enum _Herramienta { boligrafo, fosforito, borrador }
 /// puede ser más intenso que en la pizarra sin tapar el texto.
 const _alfaFosforito = 0xA0;
 
-class _VisorTemaState extends State<VisorTema> {
+class _VisorTemaState extends State<VisorTema> with TickerProviderStateMixin {
   // ------------------------------------------------------------- Páginas
   List<Size> _tamanos = const [];
   final Map<int, (double, MemoryImage)> _imagenes = {};
@@ -87,6 +101,19 @@ class _VisorTemaState extends State<VisorTema> {
   static const _hueco = 12.0;
   final _tc = TransformationController();
   int _paginaActual = 1;
+
+  // ------------------------------------------------------------- Desplazamiento (7/12/2026)
+  // Inercia al soltar el dedo (como en un navegador: si se suelta rápido, pasa
+  // varias páginas; tocar la para), desplazamiento suave con el teclado y barra
+  // lateral que se arrastra.
+  late final AnimationController _inercia = AnimationController.unbounded(vsync: this)..addListener(_alInerciar);
+  late final AnimationController _suave = AnimationController(vsync: this, duration: const Duration(milliseconds: 180))..addListener(_alSuavizar);
+  Offset _inicioInercia = Offset.zero, _direccionInercia = Offset.zero;
+  Offset _desdeSuave = Offset.zero, _hastaSuave = Offset.zero;
+  VelocityTracker? _velocidad;
+  bool _huboPellizco = false;
+  bool _arrastrandoBarra = false;
+  final FocusNode _foco = FocusNode(debugLabel: 'visor del tema');
 
   // ------------------------------------------------------------- Anotaciones
   StreamSubscription<List<PaginaPizarra>>? _escucha;
@@ -132,7 +159,10 @@ class _VisorTemaState extends State<VisorTema> {
       if (!mounted) return;
       setState(() {
         _servidor = {for (final p in paginas) p.n: p};
-        final ids = {for (final p in paginas) for (final t in p.trazos) t.id};
+        final ids = {
+          for (final p in paginas)
+            for (final t in p.trazos) t.id
+        };
         _pendientes.removeWhere((e) => ids.contains(e.$2.id));
         _borrados.removeWhere((id) => !ids.contains(id));
         _version++;
@@ -153,6 +183,9 @@ class _VisorTemaState extends State<VisorTema> {
     _temporizadorForma?.cancel();
     _escucha?.cancel();
     widget.fuente?.vaciar();
+    _inercia.dispose();
+    _suave.dispose();
+    _foco.dispose();
     _tc.dispose();
     super.dispose();
   }
@@ -237,9 +270,95 @@ class _VisorTemaState extends State<VisorTema> {
 
   /// Pone el zoom [z] y el desplazamiento [t] sin salirse del contenido.
   void _ponerVista(double z, Offset t) {
+    final l = _limitar(z, t);
+    _tc.value = Matrix4.translationValues(l.dx, l.dy, 0)..multiply(Matrix4.diagonal3Values(z, z, 1));
+  }
+
+  /// El desplazamiento [t] sin salirse del contenido con el zoom [z].
+  Offset _limitar(double z, Offset t) {
     double eje(double t, double vista, double contenido) => contenido * z <= vista ? (vista - contenido * z) / 2 : t.clamp(vista - contenido * z, 0);
-    final x = eje(t.dx, _vista.width, _vista.width), y = eje(t.dy, _vista.height, _altoTotal);
-    _tc.value = Matrix4.translationValues(x, y, 0)..multiply(Matrix4.diagonal3Values(z, z, 1));
+    return Offset(eje(t.dx, _vista.width, _vista.width), eje(t.dy, _vista.height, _altoTotal));
+  }
+
+  Offset get _t => Offset(_tc.value.getTranslation().x, _tc.value.getTranslation().y);
+
+  void _pararMovimiento() {
+    if (_inercia.isAnimating) _inercia.stop();
+    if (_suave.isAnimating) _suave.stop();
+  }
+
+  /// Sigue deslizándose con la velocidad del dedo y se frena poco a poco.
+  void _lanzar(Velocity v) {
+    final p = v.pixelsPerSecond;
+    if (p.distance < 80) return;
+    // Si ya se estaba deslizando en el mismo sentido, se suma (varios
+    // lanzamientos seguidos van cada vez más rápido, como en el móvil).
+    var vel = p;
+    if (_inercia.isAnimating && _inercia.velocity > 0 && (_direccionInercia.dy * p.dy) > 0) vel += _direccionInercia * _inercia.velocity;
+    _inercia.stop();
+    _inicioInercia = _t;
+    _direccionInercia = vel / vel.distance;
+    _inercia.value = 0;
+    _inercia.animateWith(FrictionSimulation(0.12, 0, vel.distance));
+  }
+
+  void _alInerciar() {
+    final antes = _t;
+    _ponerVista(_z, _inicioInercia + _direccionInercia * _inercia.value);
+    // Al llegar al principio o al final, se para.
+    if (_inercia.value > 1 && (_t - antes).distance < 0.01) _inercia.stop();
+  }
+
+  /// Mueve la vista [d] (en píxeles de la pantalla), suave. Si ya se estaba
+  /// moviendo (teclas pulsadas seguidas o mantenidas), se suma a donde iba.
+  void _desplazar(Offset d) => _irSuave((_suave.isAnimating ? _hastaSuave : _t) - d);
+
+  void _irSuave(Offset destino) {
+    _inercia.stop();
+    _desdeSuave = _t;
+    _hastaSuave = _limitar(_z, destino);
+    _suave.forward(from: 0);
+  }
+
+  void _alSuavizar() => _ponerVista(_z, Offset.lerp(_desdeSuave, _hastaSuave, Curves.easeOutCubic.transform(_suave.value))!);
+
+  void _mostrar(ResultadoBusqueda r) {
+    if (_arriba.isEmpty || r.pagina >= _arriba.length || r.cajas.isEmpty) return;
+    final caja = r.cajas.reduce((a, b) => a.expandToInclude(b));
+    final z = _z;
+    final y = _arriba[r.pagina] + caja.top * _altoPagina(r.pagina);
+    final x = _izquierda + caja.center.dx * _ancho;
+    // El resultado, a un tercio de la altura (y centrado a lo ancho si hay zoom).
+    _irSuave(Offset(z > 1.01 ? _vista.width / 2 - x * z : _t.dx, _vista.height * 0.3 - y * z));
+  }
+
+  /// Teclado: flechas, AvPág/RePág y espacio (una pantalla), Inicio y Fin.
+  KeyEventResult _tecla(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final pantalla = max(80.0, _vista.height - 60);
+    final mayus = HardwareKeyboard.instance.isShiftPressed;
+    if (HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isAltPressed) return KeyEventResult.ignored;
+    if (k == LogicalKeyboardKey.arrowDown) {
+      _desplazar(const Offset(0, 80));
+    } else if (k == LogicalKeyboardKey.arrowUp) {
+      _desplazar(const Offset(0, -80));
+    } else if (k == LogicalKeyboardKey.arrowRight && _z > 1.01) {
+      _desplazar(const Offset(80, 0));
+    } else if (k == LogicalKeyboardKey.arrowLeft && _z > 1.01) {
+      _desplazar(const Offset(-80, 0));
+    } else if (k == LogicalKeyboardKey.pageDown || (k == LogicalKeyboardKey.space && !mayus)) {
+      _desplazar(Offset(0, pantalla));
+    } else if (k == LogicalKeyboardKey.pageUp || (k == LogicalKeyboardKey.space && mayus)) {
+      _desplazar(Offset(0, -pantalla));
+    } else if (k == LogicalKeyboardKey.home) {
+      _irSuave(Offset(_t.dx, 0));
+    } else if (k == LogicalKeyboardKey.end) {
+      _irSuave(Offset(_t.dx, -_altoTotal * _z));
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
   }
 
   // ------------------------------------------------------------- Imágenes
@@ -257,7 +376,10 @@ class _VisorTemaState extends State<VisorTema> {
     try {
       while (mounted) {
         final arriba = _contenido(Offset.zero).dy, abajo = _contenido(Offset(0, _vista.height)).dy;
-        final visibles = [for (var i = 0; i < _arriba.length; i++) if (_arriba[i] + _altoPagina(i) >= arriba && _arriba[i] <= abajo) i];
+        final visibles = [
+          for (var i = 0; i < _arriba.length; i++)
+            if (_arriba[i] + _altoPagina(i) >= arriba && _arriba[i] <= abajo) i
+        ];
         if (visibles.isEmpty) break;
         final cerca = {...visibles, max(0, visibles.first - 1), min(_arriba.length - 1, visibles.last + 1)};
         final dpr = MediaQuery.devicePixelRatioOf(context);
@@ -292,7 +414,10 @@ class _VisorTemaState extends State<VisorTema> {
     final ocultos = {..._borrados, ..._gestoQuitar.keys};
     final out = <int, List<Trazo>>{};
     for (final e in _servidor.entries) {
-      out[e.key] = [for (final t in e.value.trazos) if (!ocultos.contains(t.id)) t];
+      out[e.key] = [
+        for (final t in e.value.trazos)
+          if (!ocultos.contains(t.id)) t
+      ];
     }
     for (final (n, t) in _pendientes) {
       final lista = out.putIfAbsent(n, () => []);
@@ -347,10 +472,13 @@ class _VisorTemaState extends State<VisorTema> {
   bool _esLapiz(PointerDeviceKind k) => k == PointerDeviceKind.stylus || k == PointerDeviceKind.invertedStylus;
 
   void _bajar(PointerDownEvent e) {
+    _pararMovimiento();
+    if (!_foco.hasFocus) _foco.requestFocus();
     if (!widget.anotando || widget.fuente == null) {
       // Leyendo: cualquier puntero mueve la página; dos dedos la amplían.
       if (e.kind == PointerDeviceKind.mouse && e.buttons & kPrimaryMouseButton == 0) return;
       _toques[e.pointer] = e.localPosition;
+      _seguirVelocidad(e);
       _empezarGesto();
       return;
     }
@@ -373,6 +501,7 @@ class _VisorTemaState extends State<VisorTema> {
       if (_dedoDibuja) {
         _empezar(e);
       } else {
+        _seguirVelocidad(e);
         _empezarGesto();
       }
       return;
@@ -389,8 +518,19 @@ class _VisorTemaState extends State<VisorTema> {
     _empezar(e);
   }
 
+  /// Mide la velocidad del dedo que mueve la página (para la inercia).
+  void _seguirVelocidad(PointerDownEvent e) {
+    if (_toques.length == 1) {
+      _velocidad = VelocityTracker.withKind(e.kind)..addPosition(e.timeStamp, e.position);
+      _huboPellizco = false;
+    } else {
+      _huboPellizco = true;
+    }
+  }
+
   void _mover(PointerMoveEvent e) {
     if (_toques.containsKey(e.pointer)) {
+      if (_toques.length == 1) _velocidad?.addPosition(e.timeStamp, e.position);
       _toques[e.pointer] = e.localPosition;
       if (_gesto != null) {
         _seguirGesto();
@@ -404,7 +544,14 @@ class _VisorTemaState extends State<VisorTema> {
 
   void _levantar(PointerEvent e) {
     if (_toques.remove(e.pointer) != null && _gesto != null) {
-      _toques.isEmpty ? _gesto = null : _empezarGesto();
+      if (_toques.isEmpty) {
+        _gesto = null;
+        // Al soltar un solo dedo (sin pellizco), sigue deslizándose.
+        if (!_huboPellizco && e is PointerUpEvent && _velocidad != null) _lanzar(_velocidad!.getVelocity());
+        _velocidad = null;
+      } else {
+        _empezarGesto();
+      }
     }
     if (e.pointer == _punteroDibujo) _terminar();
   }
@@ -432,6 +579,7 @@ class _VisorTemaState extends State<VisorTema> {
   /// de ahí los saltos de zoom al bajar por el tema en el ordenador. Ahora los
   /// gestos los lleva solo este código. [e] viene en coordenadas de la vista.
   void _rueda(PointerSignalEvent e) {
+    _pararMovimiento();
     final t = Offset(_tc.value.getTranslation().x, _tc.value.getTranslation().y);
     void ampliar(double nuevoZ) {
       final z = nuevoZ.clamp(1.0, 5.0);
@@ -629,9 +777,12 @@ class _VisorTemaState extends State<VisorTema> {
                         color: _herramienta == _Herramienta.fosforito ? Color((_colorFosfo & 0x00FFFFFF) | (_alfaFosforito << 24)) : Color(_colorBoli),
                         fosforito: _herramienta == _Herramienta.fosforito,
                       ),
-                      child: _imagenes[i] == null
-                          ? Center(child: Text('${i + 1}', style: const TextStyle(color: Color(0x33000000), fontSize: 28)))
-                          : Image(image: _imagenes[i]!.$2, fit: BoxFit.fill, gaplessPlayback: true, filterQuality: FilterQuality.medium),
+                      child: CustomPaint(
+                        foregroundPainter: _PintorResaltados(widget.resaltados, widget.resaltadoActual, i),
+                        child: _imagenes[i] == null
+                            ? Center(child: Text('${i + 1}', style: const TextStyle(color: Color(0x33000000), fontSize: 28)))
+                            : Image(image: _imagenes[i]!.$2, fit: BoxFit.fill, gaplessPlayback: true, filterQuality: FilterQuality.medium),
+                      ),
                     ),
                   ),
                 ),
@@ -639,7 +790,7 @@ class _VisorTemaState extends State<VisorTema> {
           );
           // Todos los gestos (mover, ampliar, rueda, lápiz) los lleva el
           // Listener; el contenido solo se transforma con la matriz.
-          return Listener(
+          final visor = Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: _bajar,
             onPointerMove: _mover,
@@ -658,10 +809,68 @@ class _VisorTemaState extends State<VisorTema> {
               ),
             ),
           );
+          return Focus(
+            focusNode: _foco,
+            autofocus: true,
+            onKeyEvent: _tecla,
+            child: Stack(children: [
+              Positioned.fill(child: visor),
+              Positioned(top: 0, bottom: 0, right: 0, width: 28, child: ListenableBuilder(listenable: _tc, builder: (_, __) => _barraLateral())),
+            ]),
+          );
         }),
       ),
       if (widget.anotando) _barra(),
     ]);
+  }
+
+  /// Barra lateral que se arrastra para ir rápido a cualquier parte del tema
+  /// (con la página al lado mientras se arrastra).
+  Widget _barraLateral() {
+    final total = _altoTotal * _z, vista = _vista.height;
+    if (total <= vista + 1 || _tamanos.isEmpty) return const SizedBox.shrink();
+    final alto = max(44.0, vista * vista / total);
+    final recorrido = vista - alto;
+    final fraccion = (-_t.dy / (total - vista)).clamp(0.0, 1.0);
+    final arriba = recorrido * fraccion;
+    final color = Theme.of(context).colorScheme.primary;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragStart: (_) {
+        _pararMovimiento();
+        setState(() => _arrastrandoBarra = true);
+      },
+      onVerticalDragUpdate: (d) {
+        if (recorrido <= 0) return;
+        _ponerVista(_z, Offset(_t.dx, _t.dy - d.delta.dy * (total - vista) / recorrido));
+      },
+      onVerticalDragEnd: (_) => setState(() => _arrastrandoBarra = false),
+      onVerticalDragCancel: () => setState(() => _arrastrandoBarra = false),
+      // Tocar la barra fuera del indicador salta a ese punto.
+      onTapUp: (d) => _irSuave(Offset(_t.dx, -((d.localPosition.dy - alto / 2) / max(1, recorrido)).clamp(0.0, 1.0) * (total - vista))),
+      child: Stack(clipBehavior: Clip.none, children: [
+        Positioned(
+          top: arriba + 2,
+          right: 3,
+          width: _arrastrandoBarra ? 10 : 6,
+          height: alto - 4,
+          child: DecoratedBox(decoration: BoxDecoration(color: color.withValues(alpha: _arrastrandoBarra ? 0.8 : 0.45), borderRadius: BorderRadius.circular(5))),
+        ),
+        if (_arrastrandoBarra)
+          Positioned(
+            top: arriba + alto / 2 - 16,
+            right: 22,
+            child: Material(
+              color: color,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Text('Página $_paginaActual de ${_tamanos.length}', style: const TextStyle(color: Colors.white, fontSize: 13)),
+              ),
+            ),
+          ),
+      ]),
+    );
   }
 
   Widget _barra() {
@@ -797,4 +1006,34 @@ class _PintorAnotaciones extends CustomPainter {
 
   @override
   bool shouldRepaint(_PintorAnotaciones old) => old.version != version || old.escala != escala || old.enCurso != null || enCurso != null || old.trazos.length != trazos.length;
+}
+
+/// Las coincidencias de la búsqueda sobre una página: amarillo translúcido y
+/// la elegida, más intensa y con borde.
+class _PintorResaltados extends CustomPainter {
+  _PintorResaltados(this.resultados, this.actual, this.pagina);
+  final List<ResultadoBusqueda> resultados;
+  final int actual, pagina;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final normal = Paint()..color = const Color(0x66FFD400);
+    final elegido = Paint()..color = const Color(0x99FF9800);
+    final borde = Paint()
+      ..color = const Color(0xFFE65100)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (var n = 0; n < resultados.length; n++) {
+      final r = resultados[n];
+      if (r.pagina != pagina) continue;
+      for (final c in r.cajas) {
+        final rect = Rect.fromLTRB(c.left * size.width, c.top * size.height, c.right * size.width, c.bottom * size.height).inflate(1);
+        canvas.drawRect(rect, n == actual ? elegido : normal);
+        if (n == actual) canvas.drawRect(rect, borde);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PintorResaltados old) => old.resultados != resultados || old.actual != actual || old.pagina != pagina;
 }

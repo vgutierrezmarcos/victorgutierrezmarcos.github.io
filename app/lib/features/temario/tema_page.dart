@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pdfx/pdfx.dart';
@@ -27,6 +29,7 @@ import '../preparador/materiales_widgets.dart';
 import 'agenda_tema_page.dart';
 import 'anotaciones.dart';
 import 'autoevaluacion_page.dart';
+import 'busqueda_tema.dart';
 import 'esquema_tema.dart';
 import '../cantar/esquema_ciegas_page.dart';
 import 'html_revisado.dart';
@@ -47,13 +50,16 @@ import 'visor_tema.dart';
 class TemaPage extends ConsumerStatefulWidget {
   const TemaPage({super.key, required this.tema, this.esRecurso = false, this.nombreDescarga, this.reemplazaDescarga, this.paginaInicial, this.soloLectura = false});
   final Tema tema;
+
   /// Página del PDF en la que abrir (el buscador de epígrafes).
   final int? paginaInicial;
   final bool esRecurso;
+
   /// Nombre del fichero descargado (y prefijo de sus versiones viejas), si no
   /// vale el de la URL: la ficha de repaso revisada.
   final String? nombreDescarga;
   final String? reemplazaDescarga;
+
   /// Material exclusivo abierto como recurso (la ficha de repaso de un tema
   /// exclusivo): se lee dentro de la app, sin compartir ni descargar anotado.
   final bool soloLectura;
@@ -72,17 +78,39 @@ class _TemaPageState extends ConsumerState<TemaPage> {
   Object? _error;
   int _pagina = 1, _paginas = 0;
   final _visor = ControladorVisor();
+
+  // ------------------------------------------------------------- Búsqueda (7/12/2026)
+  // Lupa y Ctrl+F dentro del tema: en el PDF, con el texto que saca
+  // scripts/texto_pdf.py (<pdf>.texto.json); en el HTML, dentro del documento.
+  final _htmlCtl = ControladorHtml();
+  final _textoBusqueda = TextEditingController();
+  final _focoBusqueda = FocusNode(debugLabel: 'buscar en el tema');
+  bool _buscando = false;
+  bool _enHtml = false;
+  String? _urlPdf, _nombrePdf;
+  IndiceTexto? _indice;
+  String? _urlIndice;
+  bool _cargandoIndice = false;
+  String? _avisoBusqueda;
+  List<ResultadoBusqueda> _resPdf = const [];
+  List<FragmentoHtml> _resHtml = const [];
+  int _actual = -1;
+  Timer? _demora;
   bool _paginaInicialHecha = false;
   bool _anotando = false;
 
   /// Lo que hay cargado (o cargándose) en el visor: URL|nombre.
   String? _claveCargada;
+
   /// «Ver versión anterior» de un tema revisado.
   bool _pideAnterior = false;
+
   /// Leer el tema revisado como página web (HTML) en vez de en PDF.
   bool _verHtml = false;
+
   /// El esquema al lado del PDF (en pantallas anchas; se puede plegar).
   bool _verEsquema = true;
+
   /// El HTML del tema revisado tal como se bajó; se prepara para el visor
   /// según el modo (claro u oscuro) al pintarlo.
   String? _htmlCrudo, _shaHtml;
@@ -101,6 +129,7 @@ class _TemaPageState extends ConsumerState<TemaPage> {
   @override
   void initState() {
     super.initState();
+    _htmlCtl.alAviso = _alAvisoHtml;
     if (!widget.esRecurso) {
       Analitica.instancia.pantalla('/tema');
       Analitica.instancia.evento('tema_abierto', parametros: {'ejercicio': int.tryParse(widget.tema.codigo.split('.').first) ?? 0, 'formato': 'pdf'});
@@ -223,7 +252,12 @@ class _TemaPageState extends ConsumerState<TemaPage> {
       if (!mounted) return;
       Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => TemaPage(
-          tema: Tema(codigo: '${rev.codigo}-repaso', titulo: rev.esDictamen ? 'Resumen de repaso de la guía del dictamen' : 'Ficha de repaso del tema ${rev.codigo}', disponible: true, temarioAnterior: false, url: rev.url(f)),
+          tema: Tema(
+              codigo: '${rev.codigo}-repaso',
+              titulo: rev.esDictamen ? 'Resumen de repaso de la guía del dictamen' : 'Ficha de repaso del tema ${rev.codigo}',
+              disponible: true,
+              temarioAnterior: false,
+              url: rev.url(f)),
           esRecurso: true,
           nombreDescarga: rev.nombreLocal(clase),
           reemplazaDescarga: rev.prefijoLocal(clase),
@@ -265,7 +299,223 @@ class _TemaPageState extends ConsumerState<TemaPage> {
   void dispose() {
     _claveCargada = null;
     _pdf?.close();
+    _demora?.cancel();
+    _textoBusqueda.dispose();
+    _focoBusqueda.dispose();
     super.dispose();
+  }
+
+  // ------------------------------------------------------------- Búsqueda
+
+  bool get _puedeBuscar => !_anotando && (_enHtml || _pdf != null);
+  int get _nResultados => _enHtml ? _resHtml.length : _resPdf.length;
+
+  void _abrirBusqueda() {
+    if (!_puedeBuscar) return;
+    setState(() => _buscando = true);
+    _textoBusqueda.selection = TextSelection(baseOffset: 0, extentOffset: _textoBusqueda.text.length);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focoBusqueda.requestFocus());
+    if (!_enHtml) _cargarIndice();
+  }
+
+  /// El texto del PDF (se baja la primera vez que se busca y se guarda como el PDF).
+  Future<void> _cargarIndice() async {
+    final url = _urlPdf;
+    if (url == null || _urlIndice == url || _cargandoIndice) return;
+    setState(() {
+      _cargandoIndice = true;
+      _avisoBusqueda = null;
+    });
+    try {
+      final nombre = _nombrePdf?.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '.texto.json');
+      final b = await ref.read(descargasProvider).bytes(urlTextoDePdf(url), nombre: nombre);
+      final indice = IndiceTexto.desdeJson(utf8.decode(b));
+      if (!mounted || _urlPdf != url) return;
+      setState(() {
+        _indice = indice;
+        _urlIndice = url;
+      });
+      if (_textoBusqueda.text.trim().length >= 2) _buscar();
+    } catch (_) {
+      if (mounted) setState(() => _avisoBusqueda = 'No se ha podido cargar el texto del tema para buscar: comprueba la conexión.');
+    } finally {
+      if (mounted) setState(() => _cargandoIndice = false);
+    }
+  }
+
+  void _alEscribir(String _) {
+    _demora?.cancel();
+    _demora = Timer(const Duration(milliseconds: 250), _buscar);
+  }
+
+  Future<void> _buscar() async {
+    _demora?.cancel();
+    final q = _textoBusqueda.text;
+    if (_enHtml) {
+      final r = await _htmlCtl.buscar(q);
+      if (!mounted) return;
+      setState(() {
+        _resHtml = r;
+        _actual = r.isEmpty ? -1 : 0;
+      });
+      return;
+    }
+    final indice = _indice;
+    if (indice == null) return;
+    final r = indice.buscar(q);
+    // La primera desde la página en la que se está.
+    var i = r.indexWhere((x) => x.pagina + 1 >= _pagina);
+    if (i < 0 && r.isNotEmpty) i = 0;
+    setState(() {
+      _resPdf = r;
+      _actual = i;
+    });
+    if (i >= 0) _visor.mostrar(r[i]);
+  }
+
+  void _siguiente(int paso) {
+    if (_demora?.isActive ?? false) {
+      _buscar();
+      return;
+    }
+    final n = _nResultados;
+    if (n == 0) return;
+    _irA(((_actual < 0 ? 0 : _actual + paso) % n + n) % n);
+  }
+
+  void _irA(int i) {
+    setState(() => _actual = i);
+    _enHtml ? _htmlCtl.ir(i) : _visor.mostrar(_resPdf[i]);
+  }
+
+  void _cerrarBusqueda({bool enfocar = true}) {
+    _demora?.cancel();
+    if (_enHtml) _htmlCtl.limpiar();
+    setState(() {
+      _buscando = false;
+      _resPdf = const [];
+      _resHtml = const [];
+      _actual = -1;
+      _avisoBusqueda = null;
+    });
+    if (enfocar) _enHtml ? _htmlCtl.enfocar?.call() : _visor.enfocar();
+  }
+
+  void _alAvisoHtml(String tipo) {
+    switch (tipo) {
+      case 'buscar':
+        _abrirBusqueda();
+      case 'siguiente':
+        _buscando ? _siguiente(1) : _abrirBusqueda();
+      case 'anterior':
+        if (_buscando) _siguiente(-1);
+      case 'cerrar':
+        if (_buscando) _cerrarBusqueda();
+    }
+  }
+
+  /// La lista de resultados, para saltar a uno.
+  void _verLista() {
+    final n = _nResultados;
+    if (n == 0) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.6,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text('${n >= 500 ? 'Más de 500' : n} resultado${n == 1 ? '' : 's'} de «${_textoBusqueda.text.trim()}»', style: ctx.textos.titleSmall),
+            ),
+            Expanded(
+              child: ListView.separated(
+                itemCount: n,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (_, i) {
+                  final (texto, ini, fin, pag) =
+                      _enHtml ? (_resHtml[i].texto, _resHtml[i].inicio, _resHtml[i].fin, null) : (_resPdf[i].fragmento, _resPdf[i].inicio, _resPdf[i].fin, _resPdf[i].pagina + 1);
+                  final a = ini.clamp(0, texto.length), b = fin.clamp(a, texto.length);
+                  return ListTile(
+                    dense: true,
+                    selected: i == _actual,
+                    leading: pag == null ? Text('${i + 1}', style: ctx.textos.labelSmall) : Text('pág. $pag', style: ctx.textos.labelSmall),
+                    title: Text.rich(TextSpan(style: ctx.textos.bodySmall, children: [
+                      TextSpan(text: texto.substring(0, a)),
+                      TextSpan(text: texto.substring(a, b), style: const TextStyle(fontWeight: FontWeight.w700, backgroundColor: Color(0x66FFD400))),
+                      TextSpan(text: texto.substring(b)),
+                    ])),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      _irA(i);
+                    },
+                  );
+                },
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _barraBusqueda() {
+    final q = _textoBusqueda.text.trim();
+    final n = _nResultados;
+    final contador = _cargandoIndice
+        ? 'Cargando…'
+        : q.length < 2
+            ? ''
+            : n == 0
+                ? 'Sin resultados'
+                : '${_actual + 1} de ${n >= 500 ? '500+' : n}';
+    return Material(
+      color: context.colores.superficie,
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Focus(
+                onKeyEvent: (_, e) {
+                  if (e is! KeyDownEvent) return KeyEventResult.ignored;
+                  if (e.logicalKey == LogicalKeyboardKey.escape) {
+                    _cerrarBusqueda();
+                    return KeyEventResult.handled;
+                  }
+                  if (e.logicalKey == LogicalKeyboardKey.enter && HardwareKeyboard.instance.isShiftPressed) {
+                    _siguiente(-1);
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child: TextField(
+                  controller: _textoBusqueda,
+                  focusNode: _focoBusqueda,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(isDense: true, hintText: 'Buscar en el tema', prefixIcon: Icon(Icons.search, size: 20), border: OutlineInputBorder()),
+                  onChanged: _alEscribir,
+                  onSubmitted: (_) {
+                    _siguiente(1);
+                    _focoBusqueda.requestFocus();
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            ConstrainedBox(constraints: const BoxConstraints(minWidth: 56), child: Text(contador, style: context.textos.labelSmall, textAlign: TextAlign.center)),
+            IconButton(tooltip: 'Anterior (Mayús+Intro)', icon: const Icon(Icons.keyboard_arrow_up), onPressed: n == 0 ? null : () => _siguiente(-1)),
+            IconButton(tooltip: 'Siguiente (Intro)', icon: const Icon(Icons.keyboard_arrow_down), onPressed: n == 0 ? null : () => _siguiente(1)),
+            IconButton(tooltip: 'Lista de resultados', icon: const Icon(Icons.list), onPressed: n == 0 ? null : _verLista),
+            IconButton(tooltip: 'Cerrar (Esc)', icon: const Icon(Icons.close), onPressed: _cerrarBusqueda),
+          ]),
+          if (_avisoBusqueda != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_avisoBusqueda!, style: context.textos.labelSmall?.copyWith(color: context.esquema.error))),
+        ]),
+      ),
+    );
   }
 
   /// Entrar con Google desde el aviso o la barra del tema revisado: al
@@ -340,7 +590,8 @@ class _TemaPageState extends ConsumerState<TemaPage> {
     try {
       final bytes = await pdfAnotado(pdf, _visor.anotaciones, progreso: (h, t) => progreso.value = h / t);
       nav.pop();
-      await guardarBytes(nombre: 'Tema ${widget.tema.codigo}${revisada ? ' (revisado)' : ''} anotado.pdf', bytes: bytes, mime: 'application/pdf', asunto: '${widget.tema.codigo} ${widget.tema.titulo}');
+      await guardarBytes(
+          nombre: 'Tema ${widget.tema.codigo}${revisada ? ' (revisado)' : ''} anotado.pdf', bytes: bytes, mime: 'application/pdf', asunto: '${widget.tema.codigo} ${widget.tema.titulo}');
     } catch (e) {
       nav.pop();
       messenger.mostrar(SnackBar(content: Text('No se ha podido preparar el PDF: $e')));
@@ -382,6 +633,16 @@ class _TemaPageState extends ConsumerState<TemaPage> {
         ? (url: rv.url(rv.pdf), nombre: rv.nombreLocal(ClaseFichero.pdf), reemplaza: rv.prefijoLocal(ClaseFichero.pdf))
         : (bloqueado || widget.tema.url == null || web ? null : (url: widget.tema.url!, nombre: widget.nombreDescarga, reemplaza: widget.reemplazaDescarga));
     final clave = fuente == null ? null : '${fuente.url}|${fuente.nombre}';
+    // Para la búsqueda: qué se está leyendo (si cambia, los resultados de antes no valen).
+    _enHtml = verHtml;
+    if (fuente?.url != _urlPdf) {
+      _urlPdf = fuente?.url;
+      _nombrePdf = fuente?.nombre;
+      _indice = null;
+      _urlIndice = null;
+      _resPdf = const [];
+      if (!verHtml) _actual = -1;
+    }
     if (listo && clave != _claveCargada) {
       _claveCargada = clave;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -412,239 +673,283 @@ class _TemaPageState extends ConsumerState<TemaPage> {
               recurso: destinoSugerencia.recurso,
               version: rv?.version ?? '',
               // Los apartados principales del esquema, para decir dónde.
-              apartados: destinoSugerencia.recurso == 'ficha' ? const [] : {for (final e in esquema ?? const <EntradaEsquema>[]) if (e.nivel <= 1) e.titulo}.take(40).toList(),
+              apartados: destinoSugerencia.recurso == 'ficha'
+                  ? const []
+                  : {
+                      for (final e in esquema ?? const <EntradaEsquema>[])
+                        if (e.nivel <= 1) e.titulo
+                    }.take(40).toList(),
             );
     final esquemaAlLado = esquema != null && pantallaAncha && _verEsquema && !_anotando;
 
-    return Scaffold(
-      appBar: BarraWeb(
-        title: Text(widget.esRecurso ? widget.tema.titulo : (widget.tema.codigo == codigoDictamen ? 'Guía del dictamen' : 'Tema ${widget.tema.codigo}'), overflow: TextOverflow.ellipsis),
-        actions: [
-          if (!widget.esRecurso && !sinPdf)
-            IconButton(
-              tooltip: preparador ? 'Notas y test del tema' : 'Agenda del tema: apuntes para la próxima vuelta y notas',
-              icon: Badge(
-                isLabelVisible: pendientes > 0,
-                label: Text('$pendientes'),
-                child: Icon(pendientes > 0 || conNota ? Icons.sticky_note_2 : Icons.sticky_note_2_outlined, color: pendientes > 0 || conNota ? context.colores.dorado : null),
-              ),
-              onPressed: _abrirAgenda,
-            ),
-          // Autoevaluación del tema revisado (preguntas cortas con Leitner).
-          if (!widget.esRecurso && !_anotando && ref.watch(indiceAutoevaluacionProvider).valueOrNull?.archivoDe(widget.tema.codigo) != null)
-            IconButton(
-              tooltip: 'Autoevalúate: preguntas cortas del tema',
-              icon: const Icon(Icons.quiz_outlined),
-              onPressed: () => abrirAutoevaluacion(context, widget.tema.codigo, widget.tema.titulo),
-            ),
-          if (rv?.html != null && !_anotando)
-            IconButton(
-              tooltip: verHtml ? 'Leer en PDF' : 'Leer como página web',
-              icon: Icon(verHtml ? Icons.picture_as_pdf_outlined : Icons.article_outlined),
-              onPressed: () => setState(() => _verHtml = !_verHtml),
-            ),
-          if (_pdf != null && !widget.esRecurso && !verHtml)
-            IconButton(
-              tooltip: _anotando ? 'Dejar de anotar' : 'Pintar y subrayar',
-              isSelected: _anotando,
-              icon: const Icon(Icons.draw_outlined),
-              selectedIcon: const Icon(Icons.draw),
-              onPressed: () => _alternarAnotar(anotaciones),
-            ),
-          if (_ruta != null && !verHtml && !exclusivo)
-            IconButton(
-              tooltip: 'Compartir PDF',
-              icon: const Icon(Icons.share_outlined),
-              onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(_ruta!)], text: '${widget.tema.codigo} ${widget.tema.titulo}${revisada ? ' (revisado)' : ''}')),
-            ),
-          if ((fuente != null && !verHtml) || destinoSugerencia != null) PopupMenuButton<String>(
-            onSelected: (v) async {
-              if (v == 'sugerir') {
-                sugerir!();
-                return;
-              }
-              if (fuente == null) return;
-              if (v == 'web') {
-                abrirUrl(context, widget.tema.url);
-                return;
-              }
-              if (v == 'anotado') {
-                await _descargarAnotado(revisada);
-                return;
-              }
-              if (v == 'borrar') {
-                final nav = Navigator.of(context);
-                await ref.read(descargasProvider).borrar(fuente.url, nombre: fuente.nombre);
-                nav.pop();
-              }
-            },
-            itemBuilder: (_) => [
-              if (destinoSugerencia != null) const PopupMenuItem(value: 'sugerir', child: Text('Sugerir una mejora')),
-              if (fuente != null && !verHtml) ...[
-                // El revisado no tiene página pública: no se abre fuera de la app.
-                if (!revisada && widget.nombreDescarga == null) PopupMenuItem(value: 'web', child: Text(kIsWeb ? 'Abrir en otra pestaña' : 'Abrir en el navegador')),
-                if (_pdf != null && anotaciones != null && !exclusivo) const PopupMenuItem(value: 'anotado', child: Text('Descargar con mis anotaciones')),
-                if (ref.read(descargasProvider).guardaSinConexion) const PopupMenuItem(value: 'borrar', child: Text('Eliminar descarga')),
-              ],
+    return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true): _abrirBusqueda,
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _abrirBusqueda,
+          const SingleActivator(LogicalKeyboardKey.f3): () => _buscando ? _siguiente(1) : _abrirBusqueda(),
+          const SingleActivator(LogicalKeyboardKey.f3, shift: true): () => _siguiente(-1),
+          const SingleActivator(LogicalKeyboardKey.keyG, control: true): () => _siguiente(1),
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_buscando) _cerrarBusqueda();
+          },
+        },
+        child: Scaffold(
+          appBar: BarraWeb(
+            title: Text(widget.esRecurso ? widget.tema.titulo : (widget.tema.codigo == codigoDictamen ? 'Guía del dictamen' : 'Tema ${widget.tema.codigo}'), overflow: TextOverflow.ellipsis),
+            actions: [
+              if (!widget.esRecurso && !sinPdf)
+                IconButton(
+                  tooltip: preparador ? 'Notas y test del tema' : 'Agenda del tema: apuntes para la próxima vuelta y notas',
+                  icon: Badge(
+                    isLabelVisible: pendientes > 0,
+                    label: Text('$pendientes'),
+                    child: Icon(pendientes > 0 || conNota ? Icons.sticky_note_2 : Icons.sticky_note_2_outlined, color: pendientes > 0 || conNota ? context.colores.dorado : null),
+                  ),
+                  onPressed: _abrirAgenda,
+                ),
+              // Autoevaluación del tema revisado (preguntas cortas con Leitner).
+              if (!widget.esRecurso && !_anotando && ref.watch(indiceAutoevaluacionProvider).valueOrNull?.archivoDe(widget.tema.codigo) != null)
+                IconButton(
+                  tooltip: 'Autoevalúate: preguntas cortas del tema',
+                  icon: const Icon(Icons.quiz_outlined),
+                  onPressed: () => abrirAutoevaluacion(context, widget.tema.codigo, widget.tema.titulo),
+                ),
+              if (_puedeBuscar)
+                IconButton(
+                  tooltip: 'Buscar en el tema (Ctrl+F)',
+                  isSelected: _buscando,
+                  icon: const Icon(Icons.search),
+                  onPressed: () => _buscando ? _cerrarBusqueda() : _abrirBusqueda(),
+                ),
+              if (rv?.html != null && !_anotando)
+                IconButton(
+                  tooltip: verHtml ? 'Leer en PDF' : 'Leer como página web',
+                  icon: Icon(verHtml ? Icons.picture_as_pdf_outlined : Icons.article_outlined),
+                  onPressed: () {
+                    if (_buscando) _cerrarBusqueda(enfocar: false);
+                    setState(() => _verHtml = !_verHtml);
+                  },
+                ),
+              if (_pdf != null && !widget.esRecurso && !verHtml)
+                IconButton(
+                  tooltip: _anotando ? 'Dejar de anotar' : 'Pintar y subrayar',
+                  isSelected: _anotando,
+                  icon: const Icon(Icons.draw_outlined),
+                  selectedIcon: const Icon(Icons.draw),
+                  onPressed: () => _alternarAnotar(anotaciones),
+                ),
+              if (_ruta != null && !verHtml && !exclusivo)
+                IconButton(
+                  tooltip: 'Compartir PDF',
+                  icon: const Icon(Icons.share_outlined),
+                  onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(_ruta!)], text: '${widget.tema.codigo} ${widget.tema.titulo}${revisada ? ' (revisado)' : ''}')),
+                ),
+              if ((fuente != null && !verHtml) || destinoSugerencia != null)
+                PopupMenuButton<String>(
+                  onSelected: (v) async {
+                    if (v == 'sugerir') {
+                      sugerir!();
+                      return;
+                    }
+                    if (fuente == null) return;
+                    if (v == 'web') {
+                      abrirUrl(context, widget.tema.url);
+                      return;
+                    }
+                    if (v == 'anotado') {
+                      await _descargarAnotado(revisada);
+                      return;
+                    }
+                    if (v == 'borrar') {
+                      final nav = Navigator.of(context);
+                      await ref.read(descargasProvider).borrar(fuente.url, nombre: fuente.nombre);
+                      nav.pop();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (destinoSugerencia != null) const PopupMenuItem(value: 'sugerir', child: Text('Sugerir una mejora')),
+                    if (fuente != null && !verHtml) ...[
+                      // El revisado no tiene página pública: no se abre fuera de la app.
+                      if (!revisada && widget.nombreDescarga == null) PopupMenuItem(value: 'web', child: Text(kIsWeb ? 'Abrir en otra pestaña' : 'Abrir en el navegador')),
+                      if (_pdf != null && anotaciones != null && !exclusivo) const PopupMenuItem(value: 'anotado', child: Text('Descargar con mis anotaciones')),
+                      if (ref.read(descargasProvider).guardaSinConexion) const PopupMenuItem(value: 'borrar', child: Text('Eliminar descarga')),
+                    ],
+                  ],
+                ),
             ],
           ),
-        ],
-      ),
-      floatingActionButton: _anotando || widget.esRecurso || bloqueado ? null : BurbujaIa(acciones: (m) => m.tema(widget.tema.codigo, widget.tema.titulo)),
-      // Por encima de la barra de páginas del visor.
-      floatingActionButtonLocation: ubicacionBurbujaIa(ref, subir: 56),
-      floatingActionButtonAnimator: sinAnimacionBurbujaIa,
-      body: Column(children: [
-        if (!widget.esRecurso && !_anotando) _FilaMateriales(codigo: widget.tema.codigo),
-        if (rev != null && !_anotando && !bloqueado)
-          _BarraRevisado(
-            revisado: rev,
-            eleccion: eleccion,
-            cambiar: () => setState(() {
-              _pideAnterior = !_pideAnterior;
-              _verHtml = false;
-            }),
-            entrar: _entrarConGoogle,
-            abrir: (c) => _abrirFichero(rev, c),
-            sugerir: sugerir,
-          ),
-        if (!widget.esRecurso && !_anotando)
-          Material(
-            color: context.colores.superficie,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(widget.tema.titulo, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.textos.bodySmall?.copyWith(color: context.esquema.onSurface)),
-                    // Cuánto cae en el test del primer ejercicio (solo los temas que entran en él).
-                    if (ref.watch(frecuenciaTestProvider).valueOrNull case final f? when f.temas.containsKey(widget.tema.codigo))
-                      InkWell(
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PreguntasPorTemaPage())),
-                        child: Text('En el test: ${textoFrecuencia(f, widget.tema.codigo)} · ver por tema', style: context.textos.labelSmall?.copyWith(decoration: TextDecoration.underline)),
+          floatingActionButton: _anotando || widget.esRecurso || bloqueado ? null : BurbujaIa(acciones: (m) => m.tema(widget.tema.codigo, widget.tema.titulo)),
+          // Por encima de la barra de páginas del visor.
+          floatingActionButtonLocation: ubicacionBurbujaIa(ref, subir: 56),
+          floatingActionButtonAnimator: sinAnimacionBurbujaIa,
+          body: Column(children: [
+            if (_buscando && _puedeBuscar) _barraBusqueda(),
+            if (!widget.esRecurso && !_anotando) _FilaMateriales(codigo: widget.tema.codigo),
+            if (rev != null && !_anotando && !bloqueado)
+              _BarraRevisado(
+                revisado: rev,
+                eleccion: eleccion,
+                cambiar: () => setState(() {
+                  _pideAnterior = !_pideAnterior;
+                  _verHtml = false;
+                }),
+                entrar: _entrarConGoogle,
+                abrir: (c) => _abrirFichero(rev, c),
+                sugerir: sugerir,
+              ),
+            if (!widget.esRecurso && !_anotando)
+              Material(
+                color: context.colores.superficie,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Text(widget.tema.titulo, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.textos.bodySmall?.copyWith(color: context.esquema.onSurface)),
+                        // Cuánto cae en el test del primer ejercicio (solo los temas que entran en él).
+                        if (ref.watch(frecuenciaTestProvider).valueOrNull case final f? when f.temas.containsKey(widget.tema.codigo))
+                          InkWell(
+                            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PreguntasPorTemaPage())),
+                            child: Text('En el test: ${textoFrecuencia(f, widget.tema.codigo)} · ver por tema', style: context.textos.labelSmall?.copyWith(decoration: TextDecoration.underline)),
+                          ),
+                      ]),
+                    ),
+                    if (!preparador && listaControlDisponible(esquemaDelTema(ref, widget.tema)))
+                      IconButton(
+                        tooltip: 'Esquema a ciegas',
+                        icon: Icon(Icons.psychology_outlined, color: context.esquema.primary),
+                        onPressed: () => abrirEsquemaCiegas(context, widget.tema.codigo),
+                      ),
+                    if (!preparador)
+                      IconButton(
+                        tooltip: 'En repaso',
+                        icon: Icon(Icons.replay, color: repaso ? context.esquema.primary : context.colores.textoClaro),
+                        onPressed: () => ref.read(ajustesProvider.notifier).alternarRepaso(widget.tema.codigo),
+                      ),
+                    if (!preparador)
+                      FilterChip(
+                        label: Text(estudiado ? 'Estudiado' : 'Marcar estudiado'),
+                        selected: estudiado,
+                        avatar: estudiado ? const Icon(Icons.check, size: 16) : null,
+                        onSelected: (_) => ref.read(ajustesProvider.notifier).alternarEstudiado(widget.tema.codigo),
                       ),
                   ]),
                 ),
-                if (!preparador && listaControlDisponible(esquemaDelTema(ref, widget.tema)))
-                  IconButton(
-                    tooltip: 'Esquema a ciegas',
-                    icon: Icon(Icons.psychology_outlined, color: context.esquema.primary),
-                    onPressed: () => abrirEsquemaCiegas(context, widget.tema.codigo),
-                  ),
-                if (!preparador) IconButton(
-                  tooltip: 'En repaso',
-                  icon: Icon(Icons.replay, color: repaso ? context.esquema.primary : context.colores.textoClaro),
-                  onPressed: () => ref.read(ajustesProvider.notifier).alternarRepaso(widget.tema.codigo),
-                ),
-                if (!preparador) FilterChip(
-                  label: Text(estudiado ? 'Estudiado' : 'Marcar estudiado'),
-                  selected: estudiado,
-                  avatar: estudiado ? const Icon(Icons.check, size: 16) : null,
-                  onSelected: (_) => ref.read(ajustesProvider.notifier).alternarEstudiado(widget.tema.codigo),
-                ),
-              ]),
+              ),
+            Expanded(
+              child: !listo
+                  ? const Cargando()
+                  : bloqueado
+                      ? _AvisoSinSesion(
+                          exclusivo: rev?.exclusivo ?? false,
+                          guia: rev?.esDictamen ?? false,
+                          entrar: _entrarConGoogle,
+                          seguirConAnterior: eleccion.hayAnterior ? () => setState(() => _pideAnterior = true) : null,
+                        )
+                      : verHtml
+                          ? (_errorHtml != null
+                              ? ErrorVista(
+                                  error: _errorHtml!,
+                                  reintentar: () => setState(() {
+                                        _errorHtml = null;
+                                        _shaHtml = null;
+                                      }))
+                              : _htmlCrudo == null
+                                  ? Cargando(texto: kIsWeb ? 'Cargando el tema…' : 'Descargando el tema…')
+                                  : VisorHtml(key: ValueKey('$_shaHtml|${context.temaOscuro}'), html: _htmlDelVisor(rv), urlDocumento: rv.urlDocumentoHtml!, controlador: _htmlCtl))
+                          : sinPdf
+                              ? AgendaTemaVista(tema: widget.tema)
+                              : web
+                                  ? Column(children: [
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                                        child: Tarjeta(
+                                          color: context.colores.primarioPalido,
+                                          onTap: () => abrirUrl(context, widget.tema.url, enApp: true),
+                                          child: Row(children: [
+                                            Icon(Icons.menu_book_outlined, color: context.esquema.primary),
+                                            const SizedBox(width: 12),
+                                            Expanded(child: Text('Los apuntes de este tema están en la web.', style: context.textos.bodySmall)),
+                                            FilledButton(onPressed: () => abrirUrl(context, widget.tema.url, enApp: true), child: const Text('Leer el tema')),
+                                          ]),
+                                        ),
+                                      ),
+                                      Expanded(child: AgendaTemaVista(tema: widget.tema)),
+                                    ])
+                                  : _errorAcceso && revisada
+                                      ? ErrorVista(
+                                          error: StateError('No se ha podido abrir el tema revisado: comprueba la conexión y que has iniciado sesión con Google.'),
+                                          reintentar: () => setState(() => _errorAcceso = false))
+                                      : _error != null
+                                          ? ErrorVista(
+                                              error: _error!,
+                                              detalle: true,
+                                              reintentar: () => setState(() {
+                                                    _error = null;
+                                                    _claveCargada = null;
+                                                  }))
+                                          : _pdf == null
+                                              ? Center(
+                                                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                                    SizedBox(width: 160, child: LinearProgressIndicator(value: _progreso == 0 ? null : _progreso)),
+                                                    const SizedBox(height: 12),
+                                                    Text(_progreso == 0 ? (kIsWeb ? 'Cargando PDF…' : 'Descargando PDF…') : 'Descargando ${(100 * _progreso).round()} %',
+                                                        style: context.textos.bodySmall),
+                                                  ]),
+                                                )
+                                              : _conEsquema(
+                                                  esquemaAlLado ? esquema : null,
+                                                  VisorTema(
+                                                    key: ValueKey(_claveCargada),
+                                                    documento: _pdf!,
+                                                    fuente: anotaciones,
+                                                    miUid: ref.read(usuarioActualProvider)?.uid ?? '',
+                                                    controlador: _visor,
+                                                    anotando: _anotando,
+                                                    resaltados: _buscando ? _resPdf : const [],
+                                                    resaltadoActual: _actual,
+                                                    alCargar: (n) {
+                                                      setState(() => _paginas = n);
+                                                      final ir = widget.paginaInicial;
+                                                      if (ir != null && ir > 1 && ir <= n && !_paginaInicialHecha) {
+                                                        _paginaInicialHecha = true;
+                                                        WidgetsBinding.instance.addPostFrameCallback((_) => _visor.irAPagina(ir));
+                                                      }
+                                                    },
+                                                    alCambiarPagina: (p) => setState(() => _pagina = p),
+                                                    alAcabar: () => setState(() => _anotando = false),
+                                                  ),
+                                                ),
             ),
-          ),
-        Expanded(
-          child: !listo
-              ? const Cargando()
-              : bloqueado
-              ? _AvisoSinSesion(
-                  exclusivo: rev?.exclusivo ?? false,
-                  guia: rev?.esDictamen ?? false,
-                  entrar: _entrarConGoogle,
-                  seguirConAnterior: eleccion.hayAnterior ? () => setState(() => _pideAnterior = true) : null,
-                )
-              : verHtml
-              ? (_errorHtml != null
-                  ? ErrorVista(error: _errorHtml!, reintentar: () => setState(() { _errorHtml = null; _shaHtml = null; }))
-                  : _htmlCrudo == null
-                      ? Cargando(texto: kIsWeb ? 'Cargando el tema…' : 'Descargando el tema…')
-                      : VisorHtml(key: ValueKey('$_shaHtml|${context.temaOscuro}'), html: _htmlDelVisor(rv), urlDocumento: rv.urlDocumentoHtml!))
-              : sinPdf
-              ? AgendaTemaVista(tema: widget.tema)
-              : web
-              ? Column(children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                    child: Tarjeta(
-                      color: context.colores.primarioPalido,
-                      onTap: () => abrirUrl(context, widget.tema.url, enApp: true),
-                      child: Row(children: [
-                        Icon(Icons.menu_book_outlined, color: context.esquema.primary),
-                        const SizedBox(width: 12),
-                        Expanded(child: Text('Los apuntes de este tema están en la web.', style: context.textos.bodySmall)),
-                        FilledButton(onPressed: () => abrirUrl(context, widget.tema.url, enApp: true), child: const Text('Leer el tema')),
-                      ]),
-                    ),
-                  ),
-                  Expanded(child: AgendaTemaVista(tema: widget.tema)),
-                ])
-              : _errorAcceso && revisada
-              ? ErrorVista(
-                  error: StateError('No se ha podido abrir el tema revisado: comprueba la conexión y que has iniciado sesión con Google.'),
-                  reintentar: () => setState(() => _errorAcceso = false))
-              : _error != null
-              ? ErrorVista(error: _error!, detalle: true, reintentar: () => setState(() { _error = null; _claveCargada = null; }))
-              : _pdf == null
-                  ? Center(
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        SizedBox(width: 160, child: LinearProgressIndicator(value: _progreso == 0 ? null : _progreso)),
-                        const SizedBox(height: 12),
-                        Text(_progreso == 0 ? (kIsWeb ? 'Cargando PDF…' : 'Descargando PDF…') : 'Descargando ${(100 * _progreso).round()} %', style: context.textos.bodySmall),
-                      ]),
-                    )
-                  : _conEsquema(
-                      esquemaAlLado ? esquema : null,
-                      VisorTema(
-                        key: ValueKey(_claveCargada),
-                        documento: _pdf!,
-                        fuente: anotaciones,
-                        miUid: ref.read(usuarioActualProvider)?.uid ?? '',
-                        controlador: _visor,
-                        anotando: _anotando,
-                        alCargar: (n) {
-                          setState(() => _paginas = n);
-                          final ir = widget.paginaInicial;
-                          if (ir != null && ir > 1 && ir <= n && !_paginaInicialHecha) {
-                            _paginaInicialHecha = true;
-                            WidgetsBinding.instance.addPostFrameCallback((_) => _visor.irAPagina(ir));
-                          }
-                        },
-                        alCambiarPagina: (p) => setState(() => _pagina = p),
-                        alAcabar: () => setState(() => _anotando = false),
+            if (_paginas > 0 && !_anotando && !verHtml)
+              SafeArea(
+                top: false,
+                child: Container(
+                  color: context.colores.superficie,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Row(children: [
+                    if (esquema != null)
+                      IconButton(
+                        tooltip: pantallaAncha ? (_verEsquema ? 'Ocultar el esquema' : 'Ver el esquema al lado') : 'Esquema del tema: saltar de bloque',
+                        visualDensity: VisualDensity.compact,
+                        isSelected: pantallaAncha && _verEsquema,
+                        icon: const Icon(Icons.toc),
+                        onPressed: pantallaAncha ? () => setState(() => _verEsquema = !_verEsquema) : () => abrirEsquema(context, esquema: esquema, pagina: _pagina, alIr: _visor.irAPagina),
+                      ),
+                    Text('Página $_pagina de $_paginas', style: context.textos.labelSmall),
+                    Expanded(
+                      child: Slider(
+                        value: _pagina.toDouble().clamp(1, _paginas.toDouble()),
+                        min: 1,
+                        max: _paginas.toDouble(),
+                        onChanged: (v) => _visor.irAPagina(v.round()),
                       ),
                     ),
-        ),
-        if (_paginas > 0 && !_anotando && !verHtml)
-          SafeArea(
-            top: false,
-            child: Container(
-              color: context.colores.superficie,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(children: [
-                if (esquema != null)
-                  IconButton(
-                    tooltip: pantallaAncha ? (_verEsquema ? 'Ocultar el esquema' : 'Ver el esquema al lado') : 'Esquema del tema: saltar de bloque',
-                    visualDensity: VisualDensity.compact,
-                    isSelected: pantallaAncha && _verEsquema,
-                    icon: const Icon(Icons.toc),
-                    onPressed: pantallaAncha ? () => setState(() => _verEsquema = !_verEsquema) : () => abrirEsquema(context, esquema: esquema, pagina: _pagina, alIr: _visor.irAPagina),
-                  ),
-                Text('Página $_pagina de $_paginas', style: context.textos.labelSmall),
-                Expanded(
-                  child: Slider(
-                    value: _pagina.toDouble().clamp(1, _paginas.toDouble()),
-                    min: 1,
-                    max: _paginas.toDouble(),
-                    onChanged: (v) => _visor.irAPagina(v.round()),
-                  ),
+                  ]),
                 ),
-              ]),
-            ),
-          ),
-      ]),
-    );
+              ),
+          ]),
+        ));
   }
 }
 
@@ -700,28 +1005,38 @@ class _BarraRevisado extends StatelessWidget {
           if (revisado.exclusivo)
             Tooltip(
               message: avisoExclusivo,
-              child: InkWell(onTap: () => abrirUrl(context, urlCondicionesMateriales, enApp: true), child: Text('Solo lectura en la app · condiciones', style: context.textos.labelSmall?.copyWith(decoration: TextDecoration.underline))),
+              child: InkWell(
+                  onTap: () => abrirUrl(context, urlCondicionesMateriales, enApp: true),
+                  child: Text('Solo lectura en la app · condiciones', style: context.textos.labelSmall?.copyWith(decoration: TextDecoration.underline))),
             ),
         ]),
         const SizedBox(height: 2),
         Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (revisado.repaso != null)
-            TextButton.icon(style: compacto, onPressed: () => abrir(ClaseFichero.repaso), icon: const Icon(Icons.summarize_outlined, size: 18), label: Text(revisado.esDictamen ? 'Resumen de repaso' : 'Ficha de repaso')),
+            TextButton.icon(
+                style: compacto,
+                onPressed: () => abrir(ClaseFichero.repaso),
+                icon: const Icon(Icons.summarize_outlined, size: 18),
+                label: Text(revisado.esDictamen ? 'Resumen de repaso' : 'Ficha de repaso')),
           if (revisado.docx != null && !revisado.exclusivo)
             TextButton.icon(style: compacto, onPressed: () => abrir(ClaseFichero.docx), icon: const Icon(Icons.description_outlined, size: 18), label: const Text('Word')),
-          if (eleccion.puedeCambiar)
-            TextButton.icon(style: compacto, onPressed: cambiar, icon: const Icon(Icons.history, size: 18), label: const Text('Ver versión anterior')),
-          if (sugerir != null)
-            TextButton.icon(style: compacto, onPressed: sugerir, icon: const Icon(Icons.rate_review_outlined, size: 18), label: const Text('Sugerir una mejora')),
+          if (eleccion.puedeCambiar) TextButton.icon(style: compacto, onPressed: cambiar, icon: const Icon(Icons.history, size: 18), label: const Text('Ver versión anterior')),
+          if (sugerir != null) TextButton.icon(style: compacto, onPressed: sugerir, icon: const Icon(Icons.rate_review_outlined, size: 18), label: const Text('Sugerir una mejora')),
         ]),
       ]);
     } else {
       contenido = Row(children: [
         Icon(Icons.history, color: context.colores.textoClaro),
         const SizedBox(width: 10),
-        Expanded(child: Text(eleccion.invitarASesion ? (revisado.esDictamen ? 'Estás viendo la guía antigua.' : 'Estás viendo el tema antiguo.') : 'Estás viendo la versión anterior del tema.', style: textoPequeno)),
+        Expanded(
+            child: Text(eleccion.invitarASesion ? (revisado.esDictamen ? 'Estás viendo la guía antigua.' : 'Estás viendo el tema antiguo.') : 'Estás viendo la versión anterior del tema.',
+                style: textoPequeno)),
         eleccion.invitarASesion
-            ? TextButton.icon(style: compacto, onPressed: entrar, icon: const Icon(Icons.login, size: 18), label: Text(revisado.esDictamen ? 'Inicia sesión para ver la guía nueva' : 'Inicia sesión para ver el tema nuevo'))
+            ? TextButton.icon(
+                style: compacto,
+                onPressed: entrar,
+                icon: const Icon(Icons.login, size: 18),
+                label: Text(revisado.esDictamen ? 'Inicia sesión para ver la guía nueva' : 'Inicia sesión para ver el tema nuevo'))
             : TextButton(style: compacto, onPressed: cambiar, child: const Text('Ver versión revisada')),
       ]);
     }
@@ -744,9 +1059,11 @@ class _AvisoSinSesion extends ConsumerWidget {
   const _AvisoSinSesion({required this.exclusivo, required this.guia, required this.entrar, this.seguirConAnterior});
 
   final bool exclusivo;
+
   /// La guía del dictamen (los textos hablan de «la guía»).
   final bool guia;
   final Future<void> Function() entrar;
+
   /// null si el tema no tenía versión anterior.
   final VoidCallback? seguirConAnterior;
 

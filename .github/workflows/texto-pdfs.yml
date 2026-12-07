@@ -1,0 +1,51 @@
+name: Texto de los PDF para buscar en la app
+
+# Al subir o cambiar un PDF del temario, rehace su índice de texto
+# (<pdf sin .pdf>.texto.json, junto al PDF): el texto de cada página con la caja
+# de cada palabra, para la lupa y Ctrl+F del lector de la app
+# (scripts/texto_pdf.py). Solo rehace los que no cuadran con su PDF. Los de los
+# temas revisados los sube scripts/temario-privado.py al almacén privado.
+
+on:
+  push:
+    paths:
+      - 'oposicion/temario/**/*.pdf'
+      - 'scripts/texto_pdf.py'
+      - '.github/workflows/texto-pdfs.yml'
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: texto-pdfs
+  cancel-in-progress: false
+
+jobs:
+  texto:
+    # Solo en el repo de la web: el almacén privado (tcee-temario) lleva copia de estos ficheros y no tiene secretos
+    if: github.repository == 'vgutierrezmarcos/victorgutierrezmarcos.github.io'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install 'pymupdf>=1.26,<2'
+    - run: python3 scripts/texto_pdf.py
+    - name: Commit and push if changed
+      run: |
+        git config --global user.name 'GitHub Action'
+        git config --global user.email 'action@github.com'
+        git add -- 'oposicion/temario/*.texto.json'
+        if git diff --staged --quiet; then
+          echo "Todo estaba ya al día."
+          exit 0
+        fi
+        git commit -m "Texto de los PDF para buscar en la app [skip ci]"
+        for intento in 1 2 3; do
+          git pull --rebase origin main && git push && exit 0
+          sleep 10
+        done
+        exit 1
