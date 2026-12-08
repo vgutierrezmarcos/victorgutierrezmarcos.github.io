@@ -5,7 +5,13 @@ publican **juntas, en una sola novedad**, cada vez que una versión llega a Goog
 Play (solo con lo que importe al opositor). La app está en producción en Google
 Play desde el 26 oct. 2026 (1.19.2, 57); esa novedad ya salió. Norma de Víctor del 21 oct. 2026: en Novedades solo lo relevante.
 
-## Para la siguiente versión en Google Play (1.28.2 publicada el 7 dic.)
+## Para la siguiente versión en Google Play (1.28.4 publicada el 8 dic.)
+
+(nada todavía)
+
+## Publicado el 8 dic. 2026 (1.28.3 y 1.28.4 en producción)
+
+Se unió a la novedad de la 1.28.2 en una sola línea (a petición de Víctor), sin mencionar partidos ni LaLiga. Resumía:
 
 - (8 dic., 1.28.4) Búsqueda de preparador y peticiones de clase suelta: la ven los preparadores 2 semanas desde que se publican o se renuevan (las clases sueltas, como mucho hasta la clase), con la fecha a la vista de todos; «Renovar 2 semanas», «Retirar» y, en la búsqueda, «Ya tengo preparador»; al enlazarte con un preparador, la app ofrece quitar la búsqueda; aviso cuando está a punto de caducar
 - (8 dic., 1.28.4) Compartir un tema o un apartado concreto (menú del tema): el enlace abre la página del tema en ese apartado (o el PDF en esa página); en la web, «Compartir el tema» y un enlace en cada apartado del esquema y del tema
