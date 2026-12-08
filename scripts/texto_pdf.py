@@ -7,7 +7,7 @@ Formato (`<pdf sin .pdf>.texto.json`, junto al PDF):
 `t` son las palabras de la página separadas por un espacio, en orden de lectura; `c` lleva cuatro
 enteros por palabra (0-10000, proporción del ancho y del alto de la página) en el mismo orden.
 
-    python3 scripts/texto_pdf.py                 # los PDF públicos del temario (oposicion/temario/**)
+    python3 scripts/texto_pdf.py                 # los PDF públicos de la oposición (oposicion/**: temario, organización…)
     python3 scripts/texto_pdf.py --comprobar     # solo dice cuáles faltan o están viejos
     python3 scripts/texto_pdf.py ruta.pdf …      # los que se indiquen
 
@@ -56,7 +56,7 @@ def ruta_texto(pdf: Path) -> Path:
 
 
 def publicos():
-    return sorted(p for p in (RAIZ / 'oposicion/temario').rglob('*.pdf') if '/oculto/' not in p.as_posix())
+    return sorted(p for p in (RAIZ / 'oposicion').rglob('*.pdf') if '/oculto/' not in p.as_posix())
 
 
 def main():

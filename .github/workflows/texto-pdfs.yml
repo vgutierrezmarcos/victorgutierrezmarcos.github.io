@@ -9,7 +9,7 @@ name: Texto de los PDF para buscar en la app
 on:
   push:
     paths:
-      - 'oposicion/temario/**/*.pdf'
+      - 'oposicion/**/*.pdf'
       - 'scripts/texto_pdf.py'
       - '.github/workflows/texto-pdfs.yml'
     branches:
@@ -38,7 +38,7 @@ jobs:
       run: |
         git config --global user.name 'GitHub Action'
         git config --global user.email 'action@github.com'
-        git add -- 'oposicion/temario/*.texto.json'
+        git add -- 'oposicion/*.texto.json'
         if git diff --staged --quiet; then
           echo "Todo estaba ya al día."
           exit 0
