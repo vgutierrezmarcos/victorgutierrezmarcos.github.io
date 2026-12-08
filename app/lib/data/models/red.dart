@@ -201,6 +201,21 @@ class Sustitucion {
   bool get abierta => estado == EstadoSustitucion.abierta;
   bool get cogida => estado == EstadoSustitucion.cogida;
   bool vigente([DateTime? ahora]) => (hora ?? hasta ?? fecha).isAfter(ahora ?? DateTime.now());
+
+  /// Cuánto la ven los preparadores (Víctor, 8/12/2026): 2 semanas desde que se
+  /// publica o se renueva, o hasta la hora de la clase si es antes.
+  static const vigencia = Duration(days: 14);
+  DateTime get _finClase => hora ?? hasta ?? fecha;
+  DateTime get caduca {
+    final limite = (updatedAt ?? creada ?? DateTime.now()).add(vigencia);
+    return limite.isBefore(_finClase) ? limite : _finClase;
+  }
+
+  /// Caduca antes que la clase: se puede renovar otras 2 semanas.
+  bool get renovable => caduca.isBefore(_finClase);
+
+  /// Abierta y sin caducar: la que ven los preparadores en su tablón.
+  bool disponible([DateTime? ahora]) => abierta && caduca.isAfter(ahora ?? DateTime.now());
   /// Hay una franja de horas (y no una hora fija).
   bool get conFranja => hasta != null && hasta!.isAfter(fecha);
   /// Hora del cante: la acordada al cogerlo o, si no, el inicio de la franja.
@@ -542,6 +557,15 @@ class Busqueda {
   final DateTime? updatedAt;
 
   bool get abierta => estado == 'abierta';
+
+  /// Cuánto la ven los preparadores desde que se publica, se cambia o se
+  /// renueva (Víctor, 8/12/2026): pasado ese plazo deja de salir en su tablón
+  /// y el opositor la puede renovar.
+  static const vigencia = Duration(days: 14);
+  DateTime get caduca => (updatedAt ?? creada ?? DateTime.now()).add(vigencia);
+  bool caducada([DateTime? ahora]) => !caduca.isAfter(ahora ?? DateTime.now());
+  /// Abierta y sin caducar: la que ven los preparadores.
+  bool vigente([DateTime? ahora]) => abierta && !caducada(ahora);
   bool get empiezaMasAdelante => desde != null && desde!.isAfter(DateTime.now().add(const Duration(days: 30)));
 
   String get textoModalidad => switch (modalidad) {
@@ -612,6 +636,9 @@ class Busqueda {
         perfil: PerfilBusqueda.fromJson(j['perfil']),
       );
 }
+
+/// «22 de diciembre» (hasta cuándo se ve una búsqueda o una petición).
+String diaDeMes(DateTime d) => '${d.day} de ${const ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][d.month - 1]}';
 
 String _mes(DateTime d) => const ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][d.month - 1] + (d.year != DateTime.now().year ? ' de ${d.year}' : '');
 

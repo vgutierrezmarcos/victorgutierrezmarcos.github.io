@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -86,11 +88,38 @@ class _MiPreparadorPageState extends ConsumerState<MiPreparadorPage> {
     super.dispose();
   }
 
+  Future<void> _ofrecerQuitarBusqueda() async {
+    Busqueda? b;
+    try {
+      b = await ref.read(miBusquedaProvider.future);
+    } catch (_) {}
+    if (b == null || !mounted) return;
+    final quitar = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('¿Quitamos tu búsqueda de preparador?'),
+        content: const Text('Ya tienes preparador: si la quitas, deja de salirles a los demás preparadores. Si algún día buscas otro, publicas una nueva en un momento.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Dejarla')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Quitarla')),
+        ],
+      ),
+    );
+    if (quitar != true) return;
+    try {
+      await ref.read(redRepoProvider).guardarBusqueda(b.copyWith(estado: 'cerrada'));
+    } catch (_) {}
+    ref.invalidate(miBusquedaProvider);
+  }
+
   Future<void> _conectar() async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _conectando = true);
     final error = await ref.read(vinculosPreparadorProvider.notifier).enlazar(_codigo.text);
     if (!mounted) return;
+    // Ya tiene preparador: si tenía una búsqueda publicada, se ofrece quitarla
+    // para que no les salga a los demás preparadores.
+    if (error == null) unawaited(_ofrecerQuitarBusqueda());
     if (error == null && _invitacion != null) {
       // Conectado: la invitación deja de estar pendiente.
       await Invitacion.borrar();

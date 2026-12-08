@@ -34,16 +34,18 @@ class BuscarPreparadorPage extends ConsumerWidget {
     final interesados = b == null ? const AsyncValue<List<Interesado>>.data([]) : ref.watch(interesadosProvider(b.id));
     void ir(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
 
-    Future<void> cerrar() async {
+    Future<void> cerrar({bool encontrado = false}) async {
       if (b == null) return;
       final ok = await showDialog<bool>(
         context: context,
         builder: (d) => AlertDialog(
-          title: const Text('¿Cerrar la búsqueda?'),
-          content: const Text('Dejará de verse en el tablón de los preparadores. Puedes publicar otra cuando quieras.'),
+          title: Text(encontrado ? '¡Enhorabuena!' : '¿Retirar la búsqueda?'),
+          content: Text(encontrado
+              ? 'Quitamos tu búsqueda para que no les salga a los demás preparadores. Si algún día buscas otro, publicas una nueva en un momento.'
+              : 'Dejará de verse en el tablón de los preparadores. Puedes publicar otra cuando quieras.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Cerrar búsqueda')),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(encontrado ? 'Quitar la búsqueda' : 'Retirar')),
           ],
         ),
       );
@@ -96,14 +98,36 @@ class BuscarPreparadorPage extends ConsumerWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Expanded(child: Text(b.descripcion, style: context.textos.titleSmall)),
-                    const Etiqueta('Publicada', color: Paleta.acierto),
+                    b.caducada() ? Etiqueta('Caducada', color: context.colores.textoClaro) : const Etiqueta('Publicada', color: Paleta.acierto),
                   ]),
+                  // Hasta cuándo la ven los preparadores (2 semanas desde que se publica o se renueva).
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      b.caducada() ? 'Caducó el ${diaDeMes(b.caduca)}: los preparadores ya no la ven.' : 'La ven los preparadores hasta el ${diaDeMes(b.caduca)}.',
+                      style: context.textos.labelSmall?.copyWith(color: b.caducada() ? context.esquema.error : null),
+                    ),
+                  ),
                   if (b.disponibilidad.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: TextoDisponibilidad(b.disponibilidad)),
                   if (b.nota.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(b.nota, style: context.textos.bodySmall)),
                   const SizedBox(height: 8),
-                  Wrap(spacing: 8, children: [
+                  Wrap(spacing: 8, runSpacing: 4, children: [
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        try {
+                          await ref.read(redRepoProvider).guardarBusqueda(b.copyWith());
+                        } catch (_) {}
+                        ref.invalidate(miBusquedaProvider);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).mostrar(SnackBar(content: Text('Renovada: la ven los preparadores hasta el ${diaDeMes(DateTime.now().add(Busqueda.vigencia))}.')));
+                        }
+                      },
+                      icon: const Icon(Icons.update, size: 18),
+                      label: Text(b.caducada() ? 'Volver a publicarla' : 'Renovar 2 semanas'),
+                    ),
                     OutlinedButton.icon(onPressed: () => ir(BusquedaFormPage(busqueda: b)), icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Cambiar')),
-                    TextButton(onPressed: cerrar, child: const Text('Cerrar búsqueda')),
+                    TextButton.icon(onPressed: () => cerrar(encontrado: true), icon: const Icon(Icons.check_circle_outline, size: 18), label: const Text('Ya tengo preparador')),
+                    TextButton(onPressed: cerrar, child: const Text('Retirar')),
                   ]),
                 ]),
               ),

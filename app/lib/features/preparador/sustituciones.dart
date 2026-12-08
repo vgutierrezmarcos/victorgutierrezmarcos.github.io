@@ -326,6 +326,11 @@ class FilaMiPeticion extends ConsumerWidget {
             ),
           ]),
           Text('${s.descripcion} · ${s.paraTodos ? 'a todos' : 'a ${s.destinatarios.length} preparadores'}', style: context.textos.labelSmall),
+          if (s.abierta && s.vigente())
+            Text(
+              s.disponible() ? 'La ven los preparadores hasta el ${diaDeMes(s.caduca)}.' : 'Caducó el ${diaDeMes(s.caduca)}: los preparadores ya no la ven.',
+              style: context.textos.labelSmall?.copyWith(color: s.disponible() ? null : context.esquema.error),
+            ),
           if (s.cogida)
             FutureBuilder<ContactoRed?>(
               future: red.contacto(s.id, 'preparador'),
@@ -343,13 +348,25 @@ class FilaMiPeticion extends ConsumerWidget {
           if (s.abierta && s.vigente())
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () async {
-                  await red.cancelarSustitucion(s);
-                  ref.invalidate(misPeticionesProvider);
-                },
-                child: const Text('Retirar'),
-              ),
+              child: Wrap(spacing: 8, children: [
+                // Renovar: otras 2 semanas (o hasta la clase), si caduca antes que la clase.
+                if (s.renovable || !s.disponible())
+                  TextButton.icon(
+                    onPressed: () async {
+                      await red.renovarSustitucion(s);
+                      ref.invalidate(misPeticionesProvider);
+                    },
+                    icon: const Icon(Icons.update, size: 18),
+                    label: Text(s.disponible() ? 'Renovar 2 semanas' : 'Volver a publicarla'),
+                  ),
+                TextButton(
+                  onPressed: () async {
+                    await red.cancelarSustitucion(s);
+                    ref.invalidate(misPeticionesProvider);
+                  },
+                  child: const Text('Retirar'),
+                ),
+              ]),
             ),
         ]),
       ),
@@ -457,6 +474,7 @@ class TablonPage extends ConsumerWidget {
                               ),
                             ];
                           }(),
+                          Text('Visible hasta el ${diaDeMes(s.caduca)}', style: context.textos.labelSmall?.copyWith(color: context.colores.textoClaro)),
                           if (s.notas.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(s.notas, style: context.textos.bodyMedium)),
                           const SizedBox(height: 8),
                           Wrap(spacing: 4, runSpacing: 4, children: [

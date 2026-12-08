@@ -559,6 +559,14 @@
             "if(t)t.addEventListener('click',function(){i.classList.toggle('abierto');});" +
             "i.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('a')&&window.innerWidth<=560)i.classList.remove('abierto');});})();";
         doc.body.appendChild(indice);
+        var compartir = doc.createElement('script');
+        compartir.textContent = "(function(){var ic='" + ICONO_ENLACE.replace(/'/g, "\\'") + "';" +
+            "var st=document.createElement('style');st.textContent='.tema-compartir-apartado{background:none;border:0;padding:0 4px;margin-left:4px;color:inherit;opacity:0;cursor:pointer;vertical-align:middle}h2:hover .tema-compartir-apartado,h3:hover .tema-compartir-apartado,h4:hover .tema-compartir-apartado,.tema-compartir-apartado:focus-visible{opacity:.6}@media (hover:none){.tema-compartir-apartado{opacity:.45}}';document.head.appendChild(st);" +
+            "Array.prototype.forEach.call(document.querySelectorAll('.tema-documento h2, .tema-documento h3, .tema-documento h4'),function(h){" +
+            "var c=h.cloneNode(true);Array.prototype.forEach.call(c.querySelectorAll('.minutos'),function(x){x.remove();});var t=c.textContent.trim();if(!t)return;" +
+            "var b=document.createElement('button');b.type='button';b.className='tema-compartir-apartado';b.innerHTML=ic;b.title='Compartir este apartado';b.setAttribute('aria-label','Compartir el apartado '+t);" +
+            "b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();parent.postMessage({tcee:'compartir-apartado',texto:t},'*');});h.appendChild(b);});})();";
+        doc.body.appendChild(compartir);
         var enlaces = doc.createElement('script');
         enlaces.textContent = "document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;var h=a.getAttribute('href')||'';" +
             "if(h.charAt(0)==='#'){e.preventDefault();var id=decodeURIComponent(h.slice(1));var d=document.getElementById(id)||document.getElementsByName(id)[0];if(d)d.scrollIntoView({behavior:'smooth',block:'start'});return;}" +
@@ -569,24 +577,108 @@
         return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
     }
 
+    // ------------------------------------------------ Compartir un tema o un apartado (8/12/2026)
+    // Enlace a la página del tema y, para un apartado, #apartado=I.2. (o su título): con sesión
+    // baja a ese apartado del tema; sin sesión, lo señala en el esquema público.
+    function aRomano(n) {
+        var r = '', t = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+        for (var i = 0; i < t.length; i++) while (n >= t[i][0]) { r += t[i][1]; n -= t[i][0]; }
+        return r;
+    }
+    /** «1.2.» o «I.2.» → «i.2.» (el tema revisado numera en romano la primera cifra; el esquema público, no). */
+    function numeroNormal(texto) {
+        var m = /^\s*((?:\d+|[IVX]+)(?:\.\d+)*\.)/i.exec(texto || '');
+        if (!m) return null;
+        return m[1].replace(/^(\d+)\./, function (_, d) { return aRomano(+d) + '.'; }).toLowerCase();
+    }
+    /** El título sin número ni minutos, en minúsculas. */
+    function tituloNormal(texto) {
+        return (texto || '').replace(/^\s*((?:\d+|[IVX]+)(?:\.\d+)*\.)\s*/i, '').replace(/\s*\d+[′']\s*(\d+[″"])?\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+    function avisoBreve(texto) {
+        var d = document.createElement('div');
+        d.textContent = texto;
+        d.setAttribute('role', 'status');
+        d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--color-primary,#5F2987);color:#fff;padding:10px 16px;border-radius:8px;z-index:9999;font-size:.95rem;box-shadow:0 4px 14px rgba(0,0,0,.2)';
+        document.body.appendChild(d);
+        setTimeout(function () { d.remove(); }, 2600);
+    }
+    function compartirEnlace(url, titulo) {
+        if (navigator.share) {
+            navigator.share({ title: titulo, url: url }).catch(function () { /* cancelado */ });
+            return;
+        }
+        var copiar = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(url) : Promise.reject();
+        copiar.then(function () { avisoBreve('Enlace copiado: pégalo donde quieras.'); }, function () { window.prompt('Copia el enlace:', url); });
+    }
+    function urlDelTema(apartado) {
+        return location.origin + location.pathname + (apartado ? '#apartado=' + encodeURIComponent(apartado) : '');
+    }
+    /** Lo que va tras #apartado=: el número si lo tiene (como en el tema: I.2.) o el título. */
+    function claveApartado(texto) {
+        var n = numeroNormal(texto);
+        return n ? n.toUpperCase() : tituloNormal(texto);
+    }
+    var ICONO_ENLACE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
+    function botonApartado(texto, titulo) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tema-compartir-apartado';
+        b.innerHTML = ICONO_ENLACE;
+        b.title = 'Compartir este apartado';
+        b.setAttribute('aria-label', 'Compartir el apartado «' + texto.trim() + '»');
+        b.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            compartirEnlace(urlDelTema(claveApartado(texto)), titulo + ' · ' + texto.trim());
+        });
+        return b;
+    }
+    /** ¿Este texto de un apartado es el del hash? (número arábigo o romano, o el título). */
+    function esElApartado(texto, buscado) {
+        var nb = numeroNormal(buscado);
+        if (nb) return numeroNormal(texto) === nb;
+        var tb = tituloNormal(buscado), t = tituloNormal(texto);
+        return !!tb && (t === tb || t.indexOf(tb) === 0);
+    }
+    function apartadoDelHash() {
+        var m = /[#&]apartado=([^&]+)/.exec(location.hash);
+        if (!m) return null;
+        try { return decodeURIComponent(m[1]).trim(); } catch (e) { return null; }
+    }
+
     /**
-     * Baja al apartado del hash (#apartado=I.2. o parte de su título), dentro del marco del tema:
-     * lo usan los resultados del buscador.
+     * Baja al apartado del hash (#apartado=I.2. o 1.2. o parte de su título), dentro del marco del tema:
+     * lo usan los resultados del buscador y los enlaces para compartir un apartado.
      */
     function irAlApartado(marco) {
-        var m = /[#&]apartado=([^&]+)/.exec(location.hash);
+        var buscado = apartadoDelHash();
         var d = marco.contentDocument;
-        if (!m || !d) return;
-        var buscado = decodeURIComponent(m[1]).trim().toLowerCase();
-        var numero = (/^([IVXA-H]+(?:\.\d+)*\.)/i.exec(buscado) || [])[1];
+        if (!buscado || !d) return;
         var hs = d.querySelectorAll('h2, h3, h4');
         for (var i = 0; i < hs.length; i++) {
-            var n = hs[i].querySelector('.numero');
-            var texto = hs[i].textContent.trim().toLowerCase();
-            if ((numero && n && n.textContent.trim().toLowerCase() === numero) || (!numero && texto.indexOf(buscado) === 0) || texto === buscado) {
+            var copia = hs[i].cloneNode(true);
+            Array.prototype.forEach.call(copia.querySelectorAll('.minutos, .tema-compartir-apartado'), function (x) { x.remove(); });
+            if (esElApartado(copia.textContent, buscado)) {
                 // El marco tiene altura fija y se desplaza por dentro: primero el marco a la vista, luego el apartado.
+                var h = hs[i], w = marco.contentWindow;
                 marco.scrollIntoView({ block: 'start' });
-                hs[i].scrollIntoView({ block: 'start' });
+                h.scrollIntoView({ block: 'start' });
+                // Las fórmulas (MathJax) y los gráficos se componen después de cargar y empujan el apartado
+                // hacia abajo: se vuelve a bajar al terminar y unas veces más, salvo que el lector ya se haya movido.
+                // (El navegador, al crecer el contenido de encima, mueve solo el desplazamiento para
+                // mantener lo que se ve —scroll anchoring—: por eso se mira si el lector ha tocado algo,
+                // no si ha cambiado la posición.)
+                var movido = false, recolocar = function () {
+                    if (!movido) h.scrollIntoView({ block: 'start' });
+                };
+                ['wheel', 'touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
+                    w.addEventListener(ev, function () { movido = true; }, { once: true, passive: true });
+                });
+                try {
+                    if (w.MathJax && w.MathJax.startup && w.MathJax.startup.promise) w.MathJax.startup.promise.then(recolocar);
+                } catch (e) { /* sin MathJax */ }
+                [400, 1200, 2500, 4500].forEach(function (ms) { setTimeout(recolocar, ms); });
                 return;
             }
         }
@@ -613,6 +705,55 @@
         // «Avisar del problema» (reportar-error.js) en los mensajes de fallo y si tarda demasiado.
         var AVISAR = ' <button type="button" class="boton boton--secundario" data-avisar>Avisar del problema</button>';
         var temporizador = null;
+        // «Compartir» del tema y de cada apartado del esquema público.
+        (function () {
+            var h1 = document.getElementById('tema-revisado-titulo');
+            if (h1 && !document.getElementById('tema-compartir')) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.id = 'tema-compartir';
+                b.className = 'boton boton--secundario tema-compartir';
+                b.innerHTML = ICONO_ENLACE + ' Compartir el tema';
+                b.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin:.2rem 0 .6rem';
+                b.addEventListener('click', function () { compartirEnlace(urlDelTema(), document.title.replace(/ \| .*$/, '')); });
+                h1.insertAdjacentElement('afterend', b);
+            }
+            if (esquema && !esquema.querySelector('.tema-compartir-apartado')) {
+                var titulo = (h1 ? h1.textContent : document.title).trim();
+                Array.prototype.forEach.call(esquema.querySelectorAll('.tema-esquema-apartado'), function (a) {
+                    a.insertAdjacentElement('afterend', botonApartado(a.textContent, titulo));
+                });
+                var st = document.createElement('style');
+                st.textContent = '.tema-compartir-apartado{background:none;border:0;padding:0 4px;margin-left:2px;color:var(--color-primary,#5F2987);opacity:.45;cursor:pointer;vertical-align:middle}' +
+                    '.tema-compartir-apartado:hover,.tema-compartir-apartado:focus-visible{opacity:1}' +
+                    '.tema-esquema-destacado>.tema-esquema-apartado{background:var(--color-accent-gold-light,#f3e3a6);border-radius:3px;padding:0 3px}';
+                document.head.appendChild(st);
+            }
+        })();
+        /** Sin sesión: el apartado del enlace, señalado en el esquema público. */
+        function destacarEnEsquema() {
+            var buscado = apartadoDelHash();
+            if (!buscado || !esquema) return;
+            var lis = esquema.querySelectorAll('li');
+            for (var i = 0; i < lis.length; i++) {
+                var a = lis[i].querySelector(':scope > .tema-esquema-apartado');
+                if (a && esElApartado(a.textContent, buscado)) {
+                    esquema.hidden = false;
+                    esquema.open = true;
+                    lis[i].classList.add('tema-esquema-destacado');
+                    lis[i].scrollIntoView({ block: 'center' });
+                    return;
+                }
+            }
+        }
+        // Dentro del tema (con sesión): el botón de cada apartado pide compartirlo.
+        window.addEventListener('message', function (e) {
+            var d = e.data;
+            if (!d || d.tcee !== 'compartir-apartado') return;
+            var marco = document.getElementById('tema-revisado-marco');
+            if (!marco || e.source !== marco.contentWindow) return;
+            compartirEnlace(urlDelTema(claveApartado(String(d.texto || ''))), document.title.replace(/ \| .*$/, '') + ' · ' + String(d.texto || '').trim());
+        });
         function mensaje(html) {
             estado.innerHTML = html;
             estado.hidden = false;
@@ -672,6 +813,11 @@
                         }
                     }
                     cerrarAviso = avisoSesion({ archivo: archivo, guia: guia, codigo: t.codigo, fecha: t.aprobado || t.fecha, antiguo: antiguo, destino: '_blank', alEntrar: function () {}, esquema: esquema ? abrirEsquema : null });
+                    if (apartadoDelHash()) {
+                        // Un enlace a un apartado: sin el aviso por encima, y el apartado señalado en el esquema.
+                        if (cerrarAviso) { cerrarAviso(); cerrarAviso = null; }
+                        destacarEnEsquema();
+                    }
                     return;
                 }
                 if (cerrarAviso) { cerrarAviso(); cerrarAviso = null; }

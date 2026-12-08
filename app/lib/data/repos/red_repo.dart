@@ -258,6 +258,9 @@ class RedRepo {
     await lote.commit();
   }
 
+  /// La vuelve a enseñar 2 semanas más a los preparadores (o hasta la clase).
+  Future<void> renovarSustitucion(Sustitucion s) => _sustituciones.doc(s.id).update({'updatedAt': DateTime.now().toIso8601String()});
+
   Future<void> cancelarSustitucion(Sustitucion s) => _sustituciones.doc(s.id).update({'estado': EstadoSustitucion.cancelada.name, 'updatedAt': DateTime.now().toIso8601String()});
 
   /// Peticiones del usuario como alumno (las más recientes primero).
@@ -287,7 +290,7 @@ class RedRepo {
     final mias = await _sustituciones.where('destinatarios', arrayContains: uid).get();
     final porId = {for (final d in [...todas.docs, ...mias.docs]) d.id: Sustitucion.fromJson({...d.data(), 'id': d.id})};
     final ahora = DateTime.now();
-    return porId.values.where((s) => s.abierta && s.vigente(ahora) && s.alumno != uid).toList()..sort((a, b) => a.fecha.compareTo(b.fecha));
+    return porId.values.where((s) => s.disponible(ahora) && s.alumno != uid).toList()..sort((a, b) => a.fecha.compareTo(b.fecha));
   }
 
   /// Sustituciones que ha cogido el usuario.
@@ -369,7 +372,9 @@ class RedRepo {
   Future<List<Busqueda>> busquedasAbiertas() async {
     if (!conSesion) return const [];
     final snap = await _busquedas.where('estado', isEqualTo: 'abierta').get();
-    return [for (final d in snap.docs) Busqueda.fromJson({...d.data(), 'id': d.id})].where((b) => b.alumno != uid).toList()..sort((a, b) => (b.creada ?? DateTime(0)).compareTo(a.creada ?? DateTime(0)));
+    final ahora = DateTime.now();
+    // Las caducadas (2 semanas sin renovar) ya no salen.
+    return [for (final d in snap.docs) Busqueda.fromJson({...d.data(), 'id': d.id})].where((b) => b.alumno != uid && b.vigente(ahora)).toList()..sort((a, b) => (b.creada ?? DateTime(0)).compareTo(a.creada ?? DateTime(0)));
   }
 
   /// El preparador dice que le interesa una búsqueda y deja su contacto.
@@ -581,6 +586,23 @@ class RedRepo {
           if (verificacion != null && compatibilidad(b, verificacion) == 0) continue;
           out.add(AvisoRed(id: 'busq:${b.id}', titulo: 'Un opositor busca preparador', texto: '${b.descripcion}. Toca para verlo y, si te interesa, dejarle tu contacto.', ruta: '/busquedas'));
         }
+      }
+      // Al opositor: su búsqueda o su clase suelta caducan en menos de 2 días (o han caducado).
+      for (final b in (await misBusquedas()).where((b) => b.abierta && b.caduca.isBefore(ahora.add(const Duration(days: 2))))) {
+        out.add(AvisoRed(
+          id: 'busqCaduca:${b.id}:${b.caduca.toIso8601String().substring(0, 10)}',
+          titulo: b.caducada(ahora) ? 'Tu búsqueda de preparador ha caducado' : 'Tu búsqueda de preparador caduca pronto',
+          texto: b.caducada(ahora) ? 'Los preparadores ya no la ven. Si sigues buscando, renuévala con un toque.' : 'Los preparadores la ven hasta el ${f(b.caduca)}. Si sigues buscando, renuévala; si ya tienes preparador, quítala.',
+          ruta: '/buscar-preparador',
+        ));
+      }
+      for (final s in (await misPeticiones()).where((s) => s.abierta && s.vigente(ahora) && s.renovable && s.caduca.isBefore(ahora.add(const Duration(days: 2))))) {
+        out.add(AvisoRed(
+          id: 'sustCaduca:${s.id}:${s.caduca.toIso8601String().substring(0, 10)}',
+          titulo: s.disponible(ahora) ? 'Tu petición de clase suelta caduca pronto' : 'Tu petición de clase suelta ha caducado',
+          texto: 'La del ${f(s.inicio)}. Si aún la necesitas, renuévala con un toque; si no, retírala.',
+          ruta: '/mas/mi-preparador',
+        ));
       }
       // Al opositor: preparadores a los que les interesa su búsqueda.
       for (final b in (await misBusquedas()).where((b) => b.abierta)) {

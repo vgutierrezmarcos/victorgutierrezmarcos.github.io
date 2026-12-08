@@ -270,6 +270,7 @@ class ResumenBusqueda extends StatelessWidget {
       if (b.disponibilidad.isNotEmpty) TextoDisponibilidad(b.disponibilidad),
       if (b.temas > 0) Text('Lleva ${b.temas} temas preparados', style: context.textos.labelSmall),
       if (b.empiezaMasAdelante) Text('Quiere empezar más adelante', style: context.textos.labelSmall?.copyWith(color: context.colores.dorado)),
+      Text('Visible hasta el ${diaDeMes(b.caduca)}', style: context.textos.labelSmall?.copyWith(color: context.colores.textoClaro)),
       if (etiquetas.isNotEmpty) ...[
         const SizedBox(height: 6),
         Wrap(spacing: 4, runSpacing: 4, children: [for (final e in etiquetas) Etiqueta(e)]),

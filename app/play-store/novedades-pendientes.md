@@ -7,6 +7,8 @@ Play desde el 26 oct. 2026 (1.19.2, 57); esa novedad ya salió. Norma de Víctor
 
 ## Para la siguiente versión en Google Play (1.28.2 publicada el 7 dic.)
 
+- (8 dic., 1.28.4) Búsqueda de preparador y peticiones de clase suelta: la ven los preparadores 2 semanas desde que se publican o se renuevan (las clases sueltas, como mucho hasta la clase), con la fecha a la vista de todos; «Renovar 2 semanas», «Retirar» y, en la búsqueda, «Ya tengo preparador»; al enlazarte con un preparador, la app ofrece quitar la búsqueda; aviso cuando está a punto de caducar
+- (8 dic., 1.28.4) Compartir un tema o un apartado concreto (menú del tema): el enlace abre la página del tema en ese apartado (o el PDF en esa página); en la web, «Compartir el tema» y un enlace en cada apartado del esquema y del tema
 - (8 dic., 1.28.4) Ficha de repaso: botón para descargarla en PDF (en el móvil, para guardarla o compartirla), también en el material exclusivo; el tema sigue siendo de solo lectura (sugerencia de un opositor)
 - (7 dic., 1.28.3) Lector de temas: buscar dentro del tema con la lupa o Ctrl+F (en el PDF y en la versión web; sin mayúsculas ni acentos; «3 de 12», flechas y lista de resultados con su página), al soltar rápido el dedo el tema sigue deslizándose y pasa varias páginas, barra lateral para arrastrar hasta cualquier página y teclado (flechas, AvPág/RePág, espacio, Inicio y Fin)
 

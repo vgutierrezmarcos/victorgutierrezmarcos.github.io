@@ -573,6 +573,73 @@ class _TemaPageState extends ConsumerState<TemaPage> {
   }
 
   /// El tema con las anotaciones, en un PDF nuevo (para imprimirlo o compartirlo).
+  // ------------------------------------------------------------- Compartir (8/12/2026)
+
+  /// Enlace para compartir el tema (o un apartado): el revisado, su página de
+  /// la web (con sesión abre el tema en ese apartado; sin ella, el esquema); el
+  /// de la web, su PDF (en esa página). Null si no hay qué compartir.
+  String? _urlCompartir(TemaRevisado? rv, {String? apartado, int? pagina}) {
+    const web = 'https://www.victorgutierrezmarcos.es/oposicion/temario';
+    if (widget.esRecurso) return null;
+    if (rv != null) {
+      final base = rv.esDictamen ? '$web/primer-ejercicio/esquema_dictamen_economico.html' : '$web/tercer-ejercicio/${rv.archivo}.html';
+      return apartado == null ? base : '$base#apartado=${Uri.encodeComponent(apartado)}';
+    }
+    final url = widget.tema.url;
+    if (url == null || !url.startsWith('http')) return null;
+    return pagina == null ? url : '$url#page=$pagina';
+  }
+
+  Future<void> _compartir(String url, String titulo) async {
+    try {
+      await SharePlus.instance.share(ShareParams(text: '$titulo\n$url', subject: titulo));
+    } catch (_) {
+      // Sin hoja de compartir (algunos navegadores): se copia.
+      await Clipboard.setData(ClipboardData(text: url));
+      if (mounted) ScaffoldMessenger.of(context).mostrar(const SnackBar(content: Text('Enlace copiado: pégalo donde quieras.')));
+    }
+  }
+
+  /// Lista de apartados (los numerados y la introducción y la conclusión) para compartir uno.
+  void _elegirApartadoParaCompartir(TemaRevisado? rv, List<EntradaEsquema>? esquema) {
+    final entradas = [for (final e in esquema ?? const <EntradaEsquema>[]) if (e.nivel <= 2) e];
+    if (entradas.isEmpty) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.7,
+          child: Column(children: [
+            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('¿Qué apartado compartes?', style: ctx.textos.titleSmall)),
+            Expanded(
+              child: ListView.builder(
+                itemCount: entradas.length,
+                itemBuilder: (_, i) {
+                  final e = entradas[i];
+                  return ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.only(left: 16.0 + 16 * e.nivel, right: 16),
+                    title: Text(e.titulo, style: e.nivel == 0 ? ctx.textos.titleSmall : ctx.textos.bodySmall),
+                    trailing: const Icon(Icons.share_outlined, size: 18),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      // Con número (I.2.), el número; sin él, el título.
+                      final numero = RegExp(r'^\s*((?:[IVX]+|\d+)(?:\.\d+)*\.)').firstMatch(e.titulo)?.group(1);
+                      final url = _urlCompartir(rv, apartado: rv == null ? null : (numero ?? e.titulo), pagina: rv == null ? e.pagina : null)!;
+                      _compartir(url, '${widget.tema.codigo} · ${e.titulo}');
+                    },
+                  );
+                },
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   /// Descarga la ficha de repaso en PDF (en el móvil, para guardarla o compartirla).
   Future<void> _descargarFicha(_FuentePdf fuente) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -763,11 +830,19 @@ class _TemaPageState extends ConsumerState<TemaPage> {
                   icon: const Icon(Icons.share_outlined),
                   onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(_ruta!)], text: '${widget.tema.codigo} ${widget.tema.titulo}${revisada ? ' (revisado)' : ''}')),
                 ),
-              if ((fuente != null && !verHtml) || destinoSugerencia != null)
+              if ((fuente != null && !verHtml) || destinoSugerencia != null || _urlCompartir(rv) != null)
                 PopupMenuButton<String>(
                   onSelected: (v) async {
                     if (v == 'sugerir') {
                       sugerir!();
+                      return;
+                    }
+                    if (v == 'compartir') {
+                      await _compartir(_urlCompartir(rv)!, rv == null ? widget.tema.titulo : 'Tema ${widget.tema.codigo}: ${widget.tema.titulo}');
+                      return;
+                    }
+                    if (v == 'compartir-apartado') {
+                      _elegirApartadoParaCompartir(rv, rv != null ? rv.esquema : esquema);
                       return;
                     }
                     if (fuente == null) return;
@@ -786,6 +861,9 @@ class _TemaPageState extends ConsumerState<TemaPage> {
                     }
                   },
                   itemBuilder: (_) => [
+                    if (_urlCompartir(rv) != null) const PopupMenuItem(value: 'compartir', child: Text('Compartir el tema')),
+                    if (_urlCompartir(rv) != null && ((rv != null ? rv.esquema : esquema)?.isNotEmpty ?? false))
+                      const PopupMenuItem(value: 'compartir-apartado', child: Text('Compartir un apartado…')),
                     if (destinoSugerencia != null) const PopupMenuItem(value: 'sugerir', child: Text('Sugerir una mejora')),
                     if (fuente != null && !verHtml) ...[
                       // El revisado no tiene página pública: no se abre fuera de la app.
