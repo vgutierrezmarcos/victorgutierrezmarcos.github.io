@@ -573,6 +573,17 @@ class _TemaPageState extends ConsumerState<TemaPage> {
   }
 
   /// El tema con las anotaciones, en un PDF nuevo (para imprimirlo o compartirlo).
+  /// Descarga la ficha de repaso en PDF (en el móvil, para guardarla o compartirla).
+  Future<void> _descargarFicha(_FuentePdf fuente) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bytes = await ref.read(descargasProvider).bytes(fuente.url, nombre: fuente.nombre, reemplaza: fuente.reemplaza);
+      await guardarBytes(nombre: '${widget.tema.titulo}.pdf', bytes: bytes, mime: 'application/pdf', asunto: widget.tema.titulo);
+    } catch (e) {
+      messenger.mostrar(const SnackBar(content: Text('No se ha podido descargar la ficha: comprueba la conexión.')));
+    }
+  }
+
   Future<void> _descargarAnotado(bool revisada) async {
     final pdf = _pdf;
     if (pdf == null) return;
@@ -737,6 +748,14 @@ class _TemaPageState extends ConsumerState<TemaPage> {
                   icon: const Icon(Icons.draw_outlined),
                   selectedIcon: const Icon(Icons.draw),
                   onPressed: () => _alternarAnotar(anotaciones),
+                ),
+              // La ficha de repaso (o el resumen del dictamen) se puede descargar en PDF aunque sea
+              // material exclusivo (sugerencia de un opositor aceptada por Víctor, 8/12/2026); el tema, no.
+              if (fuente != null && !verHtml && widget.esRecurso && widget.tema.codigo.endsWith('-repaso'))
+                IconButton(
+                  tooltip: 'Descargar la ficha en PDF',
+                  icon: const Icon(Icons.download_outlined),
+                  onPressed: () => _descargarFicha(fuente),
                 ),
               if (_ruta != null && !verHtml && !exclusivo)
                 IconButton(
