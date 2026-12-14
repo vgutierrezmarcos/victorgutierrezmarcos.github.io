@@ -29,7 +29,9 @@
     // Entrada escalonada. Por defecto solo anima lo que aún no se ve; con {visibles: true}, también lo que se ve.
     function entrada(lista, op) {
         if (!ok) return;
-        var els = Array.prototype.filter.call(lista || [], function (el) { return el.nodeType === 1; });
+        var todos = Array.prototype.filter.call(lista || [], function (el) { return el.nodeType === 1; });
+        // Si una caja y lo de dentro están en la lista, entra solo la caja (si no, se ve vacía y se va llenando)
+        var els = todos.filter(function (el) { return !todos.some(function (o) { return o !== el && o.contains(el); }); });
         var ya = els.filter(function (el) { return op && op.visibles && enPantalla(el); });
         if (ya.length) {
             M.animate(ya, { opacity: [0, 1], transform: ['translateY(12px)', 'none'] }, muelle({ delay: M.stagger(0.07) }))
@@ -101,7 +103,7 @@
             M.animate(tarjetas, { opacity: [0, 1], transform: ['translateY(14px)', 'none'] }, muelle({ delay: M.stagger(0.08, { startDelay: 0.1 }) }))
                 .then(function () { raiz.classList.remove('anima'); limpiar(Array.prototype.slice.call(tarjetas)); });
         }
-        entrada(document.querySelectorAll('.novedades-lista > *, .economia-portada, .portada-tcee, .tema-card, .tema-group, .resource-item, .highlight-box, .app-banner, .estadistica-item, .history-table-wrapper, .newsletter-form, .about-info'));
+        entrada(document.querySelectorAll('.novedades-portada, .novedades-lista > *, .economia-portada, .portada-tcee, .tema-card, .tema-group, .resource-item, .highlight-box, .app-banner, .estadistica-item, .history-table-wrapper, .newsletter-form, .about-info'));
         Array.prototype.forEach.call(document.querySelectorAll('.opo-ejercicios-lista'), hilo);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
