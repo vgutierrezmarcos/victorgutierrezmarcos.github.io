@@ -1193,7 +1193,7 @@
 
     <script src="../../../../exclusivos.js" defer></script>
     <script src="../../../../vendor/motion.min.js"></script>
-    <script src="../../../../animaciones.js?v=4"></script>
+    <script src="../../../../animaciones.js?v=5"></script>
     <script src="../../../../search-engine.js"></script>
     <script src="../../../../search-ui.js"></script>
 
@@ -1218,14 +1218,13 @@
         const URL_APP_WEB = '../../../../app/abrir/';
         const URL_APP_PLAY = 'https://play.google.com/store/apps/details?id=es.victorgutierrezmarcos.tcee_app&referrer=utm_source%3Dsimulador';
 
-        // «La fallan 7 de cada 10» (fallos y blancos sobre vistas), si hay vistas suficientes.
+        // Cuántos la aciertan, la fallan y la dejan en blanco, en %, si hay vistas suficientes.
+        // No cuentan los tests con la mitad o más en blanco (lo filtra scripts/dificultad-test.py).
         function textoDificultad(pregunta) {
             const d = dificultad.preguntas[String(pregunta.id)];
             if (!d || d.v < (dificultad.minimo || 5)) return '';
-            const mal = Math.round(10 * (d.f + d.b) / d.v);
-            if (mal <= 0) return 'Casi todos la aciertan';
-            if (mal >= 10) return 'Casi nadie la acierta';
-            return `La fallan o dejan en blanco <strong>${mal} de cada 10</strong> que la han hecho`;
+            const a = Math.round(100 * d.a / d.v), f = Math.round(100 * d.f / d.v), b = Math.max(0, 100 - a - f);
+            return `De quienes la han hecho (${d.v}), la aciertan <strong>${a} %</strong>, la fallan <strong>${f} %</strong> y la dejan en blanco <strong>${b} %</strong>`;
         }
         let temasSeleccionados = new Set();
         let preguntasFiltradas = [];

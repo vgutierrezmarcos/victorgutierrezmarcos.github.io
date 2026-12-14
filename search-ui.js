@@ -17,7 +17,7 @@
     m.src = base + 'vendor/motion.min.js';
     m.onload = m.onerror = function () {
         var a = document.createElement('script');
-        a.src = base + 'animaciones.js?v=4';   // subir ?v= al cambiarlo, para saltarse la caché
+        a.src = base + 'animaciones.js?v=5';   // subir ?v= al cambiarlo, para saltarse la caché
         document.head.appendChild(a);
     };
     document.head.appendChild(m);

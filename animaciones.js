@@ -1,6 +1,6 @@
 // Animaciones con Motion (vendor/motion.min.js, empaquetado con scripts/vendor-motion.sh). Plan: MEJORAS-INTERFAZ.md.
 // Lo cargan la portada y el simulador directamente y search-ui.js en el resto de páginas.
-// - Portada: las tres tarjetas entran escalonadas y las novedades, al aparecer en pantalla.
+// - Portada: las tres tarjetas entran escalonadas; la caja de novedades, no (sale ya montada).
 // - Todas las páginas: tarjetas, grupos de temas, recursos y avisos entran al aparecer en pantalla;
 //   las listas numeradas de ejercicios (.opo-ejercicios-lista) se unen con un hilo dorado que se traza.
 // - window.Animar: ayudas para otros scripts (entrada, latido, temblor, contar, carta).
@@ -103,7 +103,8 @@
             M.animate(tarjetas, { opacity: [0, 1], transform: ['translateY(14px)', 'none'] }, muelle({ delay: M.stagger(0.08, { startDelay: 0.1 }) }))
                 .then(function () { raiz.classList.remove('anima'); limpiar(Array.prototype.slice.call(tarjetas)); });
         }
-        entrada(document.querySelectorAll('.novedades-portada, .novedades-lista > *, .economia-portada, .portada-tcee, .tema-card, .tema-group, .resource-item, .highlight-box, .app-banner, .estadistica-item, .history-table-wrapper, .newsletter-form, .about-info'));
+        // La caja de novedades de la portada (app, EconomIA y novedades) se carga ya montada: nunca se anima
+        entrada(document.querySelectorAll('.tema-card, .tema-group, .resource-item, .highlight-box, .estadistica-item, .history-table-wrapper, .newsletter-form, .about-info'));
         Array.prototype.forEach.call(document.querySelectorAll('.opo-ejercicios-lista'), hilo);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);

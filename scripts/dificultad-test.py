@@ -14,7 +14,8 @@ cuentas, ni uid, ni resultados individuales; solo recuentos por pregunta.
 Escribe oposicion/temario/primer-ejercicio/test/dificultad.json, que leen la
 app y el simulador («esta pregunta la fallan 7 de cada 10»). Cada pregunta
 lleva `v` (vistas), `a` (aciertos), `f` (fallos) y `b` (en blanco); se enseña
-solo a partir de `minimo` vistas. Clave: ~/.config/oposicion-red/clave.json
+solo a partir de `minimo` vistas. No cuentan los tests en los que se ha contestado la mitad
+de las preguntas o menos (pruebas, tests abandonados): inflaban los blancos. Clave: ~/.config/oposicion-red/clave.json
 (o $ESTADISTICAS_CLAVE), nunca en el repositorio.
 """
 import importlib.util
@@ -59,6 +60,12 @@ def recontar(fs, correctas):
                 tests['sin detalle (web)'] += 1
                 continue
             tests['con detalle'] += 1
+            # Fuera los tests con la mitad o más en blanco: son pruebas o tests abandonados
+            contestadas = sum(1 for letra in r.values() if letra)
+            if contestadas * 2 <= len(r):
+                tests['descartados'] += 1
+                continue
+            tests['contados'] += 1
             for pid, letra in r.items():
                 if pid not in correctas:
                     continue
@@ -85,7 +92,8 @@ def main():
     salida = {
         'actualizado': ahora.date().isoformat(),
         'minimo': MINIMO,
-        'tests': tests['con detalle'],
+        'tests': tests['contados'],
+        'descartados': tests['descartados'],
         'preguntas': {pid: {'v': c['v'], 'a': c['a'], 'f': c['f'], 'b': c['b']} for pid, c in sorted(por_pregunta.items(), key=lambda kv: int(kv[0]))},
     }
     # Solo se reescribe si cambian los recuentos (no por la fecha): la acción diaria no hace commits vacíos.
@@ -93,7 +101,7 @@ def main():
         antes = json.loads(SALIDA.read_text(encoding='utf-8'))
     except Exception:
         antes = {}
-    igual = antes.get('tests') == salida['tests'] and antes.get('preguntas') == salida['preguntas']
+    igual = antes.get('tests') == salida['tests'] and antes.get('descartados') == salida['descartados'] and antes.get('preguntas') == salida['preguntas']
     if igual:
         print('Sin cambios en los recuentos.')
     elif '--no-escribir' not in sys.argv:
@@ -101,6 +109,7 @@ def main():
         print(f'Escrito {SALIDA.relative_to(RAIZ)}')
 
     print(f"Tests: {tests['total']} ({tests['con detalle']} con detalle, {tests['sin detalle (web)']} del simulador web sin detalle)")
+    print(f"Contados: {tests['contados']}; descartados por tener la mitad o más en blanco: {tests['descartados']}")
     print(f'Preguntas vistas al menos una vez: {len(por_pregunta)} de {len(preguntas)}; con {MINIMO} vistas o más: {sum(1 for c in por_pregunta.values() if c["v"] >= MINIMO)}')
     print()
     print(f'Las 20 más falladas (con {MINIMO} vistas o más; fallos y blancos sobre vistas):')
