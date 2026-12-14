@@ -42,15 +42,22 @@ galerías de trabajos ajenos (solo inspiración); shadcn/ui es MIT (comprobado e
 **ideas**, que se programan desde cero con CSS + Motion. No hace falta pagar nada.
 
 ### Web
-- [ ] Simulador, pantalla de resultado como «ticket» que sale de una impresora, con borde troquelado, y un anillo SVG
+- [x] Simulador, pantalla de resultado como «ticket» que sale de una impresora, con borde troquelado, y un anillo SVG
       con la nota por bloques que se rellena con `Animar.contar`. Ideas: «Receipt Printer», «Tear Ticket», «Volta».
-- [ ] Simulador, barra de progreso como camino de pasos que se va dibujando. Idea: «Step Path».
-- [ ] Repaso rápido con tarjetas en mazo (se desliza la de arriba y asoma la siguiente). Idea: «Deal Deck».
-- [ ] Tokens de color con los nombres de shadcn (`--background`, `--foreground`, `--primary`, `--muted`, `--border`,
+- [x] Simulador, barra de progreso como camino de pasos que se va dibujando. Idea: «Step Path».
+- [x] Repaso rápido con tarjetas en mazo (se desliza la de arriba y asoma la siguiente). Idea: «Deal Deck».
+- [x] Tokens de color con los nombres de shadcn (`--background`, `--foreground`, `--primary`, `--muted`, `--border`,
       `--ring`, `--destructive`, `--chart-1…5`, `--radius`) y modo oscuro sobrescribiéndolos en un solo selector.
       Ordena el CSS y deja el mismo vocabulario para la app.
-- [ ] CTA de la portada con la estructura de cta.gallery: titular, beneficio concreto («Haz un test de 10 preguntas»),
+- [x] CTA de la portada con la estructura de cta.gallery: titular, beneficio concreto («Haz un test de 10 preguntas»),
       un botón y microcopia («Sin registro»). Sin cuentas atrás ni urgencias falsas.
+
+Hecho (dic. 2026), en toda la web: `search-ui.js` carga Motion y `animaciones.js` en todas las páginas; tarjetas
+de temas, grupos, recursos, avisos y estadísticas entran al verse; hilo dorado entre los cinco ejercicios. Simulador:
+mazo de hojas que entra desde el lado al que se avanza (también en la pregunta suelta), hilo de avance bajo la
+cabecera, resultado como ticket troquelado que sale impreso, anillo con la nota sobre 10 y barras por bloque que
+crecen. Portada: botón al simulador con microcopia. Alias de tokens con nombres de shadcn en `:root`.
+Pendiente: revisarlo en el móvil.
 
 ### App Flutter (para cuando se pida)
 - [ ] Llevar esos mismos tokens a `ColorScheme`/`ThemeExtension`.

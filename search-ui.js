@@ -8,6 +8,21 @@
     document.head.appendChild(e);
 })();
 
+// Animaciones (Motion + animaciones.js) en las páginas que no las cargan ya: primero la librería, luego el script.
+(function () {
+    var s = document.currentScript && document.currentScript.getAttribute('src');
+    if (!s || window.Animar || document.querySelector('script[src*="animaciones.js"]')) return;
+    var base = s.replace(/search-ui\.js(\?.*)?$/, '');
+    var m = document.createElement('script');
+    m.src = base + 'vendor/motion.min.js';
+    m.onload = m.onerror = function () {
+        var a = document.createElement('script');
+        a.src = base + 'animaciones.js';
+        document.head.appendChild(a);
+    };
+    document.head.appendChild(m);
+})();
+
 // Iconos de trazo fino de los resultados (los mismos que el resto de la web)
 const ICONOS_BUSQUEDA = {
     portapapeles: '<svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5V3.5h6v1"/><path d="M8.5 10h7M8.5 14h5"/></svg>',

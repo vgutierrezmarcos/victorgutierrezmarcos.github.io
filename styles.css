@@ -54,6 +54,22 @@
     --focus-ring: 0 0 0 2px var(--color-white), 0 0 0 4px var(--color-accent-gold);
     --transition-fast: 0.15s ease;
     --transition-normal: 0.25s ease;
+
+    /* Alias con los nombres de shadcn/ui (MIT): el mismo vocabulario en el CSS nuevo y en la app
+       (ColorScheme). Apuntan a los colores de arriba, así que el modo oscuro los cambia solo. */
+    --background: var(--color-bg);
+    --foreground: var(--color-text);
+    --card: var(--color-white);
+    --card-foreground: var(--color-text);
+    --primary: var(--color-primary);
+    --primary-foreground: var(--color-on-primary);
+    --muted: var(--color-bg-light);
+    --muted-foreground: var(--color-text-muted);
+    --accent: var(--color-accent-gold);
+    --destructive: var(--color-error);
+    --border: var(--color-border);
+    --ring: var(--color-accent-gold);
+    --radius: var(--radius-card);
 }
 
 /* Tema oscuro: berenjena (lo activa search-ui.js con data-theme) */
@@ -2026,3 +2042,22 @@ body.vgm-con-fijo { overflow: hidden; }
 /* Nota de cómo se han hecho los temas revisados (tercer-ejercicio.html): discreta, con el filete dorado */
 .nota-autoria { margin: 0 0 1.5rem; padding: 0.15rem 0 0.15rem 0.9rem; border-left: 2px solid var(--color-accent-gold); font-family: var(--font-ui); font-size: 0.92rem; line-height: 1.5; color: var(--color-text-muted); max-width: 70ch; }
 .nota-autoria a { color: var(--color-primary); }
+
+/* ---------------------------------------------------------------- Llamada a la acción de la portada
+   Estructura: un botón, una línea de microcopia debajo. Sin urgencias. */
+.portada-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.4rem; }
+.cta-nota { font-family: var(--font-ui); font-size: 0.92rem; color: var(--muted-foreground); margin: 0; }
+
+/* ---------------------------------------------------------------- Hilo dorado entre ejercicios
+   Une los números de .opo-ejercicios-lista; animaciones.js lo traza al bajar (.hilo-anima / .trazado). */
+.opo-ejercicios-lista li { position: relative; }
+.opo-ejercicios-lista li:not(:last-child)::after {
+    content: ''; position: absolute; pointer-events: none;
+    left: calc(0.25rem + 0.55rem); top: calc(0.85rem + 1.9rem); bottom: calc(-0.85rem + 0.2rem);
+    border-left: 1px solid var(--accent); transform-origin: top;
+    transition: transform 0.5s cubic-bezier(0.45, 0, 0.25, 1);
+}
+.hilo-anima > li:not(.trazado)::after { transform: scaleY(0); }
+
+/* Al imprimir, que no quede nada a medio animar */
+@media print { [style*="opacity: 0"] { opacity: 1 !important; } }

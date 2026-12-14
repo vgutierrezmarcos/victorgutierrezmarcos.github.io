@@ -91,6 +91,7 @@ Static website for the Spanish civil service exam "Oposición a Técnico Comerci
 - One card style and three buttons: `.boton`, `.boton--secundario`, `.boton--texto` (`.download-btn` and others are aliases); `.sub-nav` for section sub-menus (no inline styles); footer with the CC BY-NC-ND 4.0 licence and `.licencia-fin` at the end of topics and articles
 - The app mirrors these tokens in `app/lib/theme/app_theme.dart` (`Espacio`, `Radios`, `BordeImprenta`) and `app/lib/widgets/comunes.dart` (`Tarjeta`, `Aviso`, `GrupoFilas`, `VacioVista`, `IconoTema`)
 - Max width: `1000px`
+- Animations: `animaciones.js` (Motion, `vendor/motion.min.js`), loaded on every page by `search-ui.js` (the home and the simulator load it directly); `window.Animar`. Only entrances, the simulator's question deck/ticket/ring and the gold thread between exercises, never hover jumps. shadcn-style aliases (`--background`, `--primary`, `--muted`, `--border`, `--ring`…) in `:root` point to the `--color-*` tokens; plan in `MEJORAS-INTERFAZ.md`
 
 ## Commands
 
