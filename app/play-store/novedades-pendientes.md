@@ -7,7 +7,7 @@ Play desde el 26 oct. 2026 (1.19.2, 57); esa novedad ya salió. Norma de Víctor
 
 ## Para la siguiente versión en Google Play (1.28.4 publicada el 8 dic.)
 
-(nada todavía)
+- (14 dic.) Test: en cada pregunta, el porcentaje real de quienes la aciertan, la fallan y la dejan en blanco, por separado (antes, «la fallan o dejan en blanco N de cada 10»); ya no cuentan los tests con la mitad o más en blanco, que inflaban los blancos. Los datos corregidos ya los usa la versión publicada; con la nueva cambia el texto. Al publicarla, rehacer también la versión web (`python3 scripts/publicar-app-web.py`)
 
 ## Publicado el 8 dic. 2026 (1.28.3 y 1.28.4 en producción)
 

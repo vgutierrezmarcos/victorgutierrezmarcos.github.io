@@ -3,7 +3,8 @@ import 'dart:math' as math;
 /// Cuántos fallan cada pregunta del test, con los tests de todos los usuarios
 /// (app y simulador web). Lo escribe `scripts/dificultad-test.py` en
 /// `oposicion/temario/primer-ejercicio/test/dificultad.json`: solo recuentos
-/// por pregunta, nada de nadie. Las cifras se enseñan a partir de [minimo]
+/// por pregunta, nada de nadie, sin los tests con la mitad o más en blanco
+/// (pruebas o tests abandonados). Las cifras se enseñan a partir de [minimo]
 /// vistas.
 class DatoDificultad {
   const DatoDificultad({required this.vistas, required this.aciertos, required this.fallos, required this.blancos});
@@ -48,14 +49,15 @@ class Dificultad {
     return d != null && d.vistas >= minimo ? d : null;
   }
 
-  /// «La fallan o dejan en blanco 7 de cada 10» (null sin vistas suficientes).
+  /// «De quienes la han hecho (10), la aciertan 30 %, la fallan 50 % y la
+  /// dejan en blanco 20 %» (null sin vistas suficientes). Los tres suman 100.
   String? texto(int id) {
     final d = de(id);
     if (d == null) return null;
-    final n = (10 * d.mal).round();
-    if (n <= 0) return 'Casi todos la aciertan';
-    if (n >= 10) return 'Casi nadie la acierta';
-    return 'La fallan o dejan en blanco $n de cada 10 que la han hecho';
+    final a = (100 * d.aciertos / d.vistas).round();
+    final f = (100 * d.fallos / d.vistas).round();
+    final b = math.max(0, 100 - a - f);
+    return 'De quienes la han hecho (${d.vistas}), la aciertan $a %, la fallan $f % y la dejan en blanco $b %';
   }
 
   /// Las más falladas por todos (con vistas suficientes), de más a menos;

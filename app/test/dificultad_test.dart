@@ -14,10 +14,10 @@ void main() {
   });
 
   test('solo enseña cifras con vistas suficientes', () {
-    expect(d.texto(1), 'La fallan o dejan en blanco 7 de cada 10 que la han hecho');
-    expect(d.texto(2), 'Casi todos la aciertan');
+    expect(d.texto(1), 'De quienes la han hecho (10), la aciertan 30 %, la fallan 50 % y la dejan en blanco 20 %');
+    expect(d.texto(2), 'De quienes la han hecho (6), la aciertan 100 %, la fallan 0 % y la dejan en blanco 0 %');
     expect(d.texto(3), isNull);
-    expect(d.texto(4), 'Casi nadie la acierta');
+    expect(d.texto(4), 'De quienes la han hecho (5), la aciertan 0 %, la fallan 100 % y la dejan en blanco 0 %');
     expect(d.texto(99), isNull);
   });
 
