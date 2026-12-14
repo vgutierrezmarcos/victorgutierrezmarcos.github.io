@@ -3,7 +3,7 @@
 // - Portada: las tres tarjetas entran escalonadas y las novedades, al aparecer en pantalla.
 // - Todas las páginas: tarjetas, grupos de temas, recursos y avisos entran al aparecer en pantalla;
 //   las listas numeradas de ejercicios (.opo-ejercicios-lista) se unen con un hilo dorado que se traza.
-// - window.Animar: ayudas para otros scripts (entrada, latido, temblor, contar, carta, ticket).
+// - window.Animar: ayudas para otros scripts (entrada, latido, temblor, contar, carta).
 // Con «reducir movimiento» o sin Motion no se anima nada y todo se ve tal cual.
 (function () {
     'use strict';
@@ -84,13 +84,6 @@
             muelle({ visualDuration: 0.4, bounce: 0.15 })).then(function () { limpiar([el]); });
     }
 
-    // El resultado sale como un ticket de una impresora: se destapa de arriba abajo.
-    function ticket(el) {
-        if (!ok || !el) return;
-        M.animate(el, { clipPath: ['inset(0 0 100% 0)', 'inset(0 0 0% 0)'], transform: ['translateY(-10px)', 'none'] },
-            { duration: 0.9, ease: [0.3, 0, 0.2, 1] }).then(function () { el.style.clipPath = ''; el.style.transform = ''; });
-    }
-
     // Hilo dorado entre los números de una lista: cada tramo se traza cuando se ve.
     function hilo(lista) {
         if (!ok || !lista) return;
@@ -100,7 +93,7 @@
         });
     }
 
-    window.Animar = { ok: ok, entrada: entrada, latido: latido, temblor: temblor, contar: contar, carta: carta, ticket: ticket };
+    window.Animar = { ok: ok, entrada: entrada, latido: latido, temblor: temblor, contar: contar, carta: carta };
 
     function iniciar() {
         var tarjetas = document.querySelectorAll('.home-cards > .home-card');
