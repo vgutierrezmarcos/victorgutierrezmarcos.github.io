@@ -96,7 +96,7 @@
         if (!ok || !lista) return;
         lista.classList.add('hilo-anima');
         Array.prototype.forEach.call(lista.children, function (li, i) {
-            M.inView(li, function () { setTimeout(function () { li.classList.add('trazado'); }, 150 + i * 60); }, { amount: 0.6 });
+            M.inView(li, function () { setTimeout(function () { li.classList.add('trazado'); }, 150 + i * 60); }, { amount: 0.3 });
         });
     }
 

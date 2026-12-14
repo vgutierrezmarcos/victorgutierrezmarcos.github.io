@@ -146,6 +146,7 @@
     function enlacePie() {
         var nav = document.querySelector('.site-footer .footer-inf nav');
         if (!nav || nav.querySelector('.reporte-enlace')) return;
+        ponerEstilos();   // sin esto, el botón se ve como un botón del sistema hasta abrir el formulario
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'reporte-enlace';

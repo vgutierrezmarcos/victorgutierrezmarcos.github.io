@@ -4,7 +4,7 @@
  * Autor: Víctor Gutiérrez Marcos
  */
 
-var CACHE_NAME = 'vgm-simulador-v6';
+var CACHE_NAME = 'vgm-simulador-v7';
 
 var PRECACHE_URLS = [
     '/oposicion/temario/primer-ejercicio/test/simulador.html',
