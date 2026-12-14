@@ -1181,6 +1181,8 @@
 </footer>
 
     <script src="../../../../exclusivos.js" defer></script>
+    <script src="../../../../vendor/motion.min.js"></script>
+    <script src="../../../../animaciones.js"></script>
     <script src="../../../../search-engine.js"></script>
     <script src="../../../../search-ui.js"></script>
 
@@ -1807,7 +1809,10 @@
             document.getElementById('fase-examen').classList.add('hidden');
             document.getElementById('fase-resultados').classList.remove('hidden');
             
-            document.getElementById('resultados-nota').innerHTML = `${puntosBrutos.toFixed(2).replace('.', ',')} / ${maxPuntos} puntos<br><span style="font-size: 1.5rem;">(${notaSobre10.toFixed(2).replace('.', ',')} / 10)</span>`;
+            const pintarNota = k => {   // k: de 0 a 1, para que la nota suba como un contador
+                document.getElementById('resultados-nota').innerHTML = `${(puntosBrutos * k).toFixed(2).replace('.', ',')} / ${maxPuntos} puntos<br><span style="font-size: 1.5rem;">(${(notaSobre10 * k).toFixed(2).replace('.', ',')} / 10)</span>`;
+            };
+            if (window.Animar && puntosBrutos > 0) Animar.contar(1, pintarNota, 1.1); else pintarNota(1);
             document.getElementById('final-correct').textContent = correctas;
             document.getElementById('final-incorrect').textContent = incorrectas;
             document.getElementById('final-skipped').textContent = sinResponder;
@@ -2252,6 +2257,7 @@
                 btn.setAttribute('aria-pressed', letra === elegida ? 'true' : 'false');
                 if (letra === elegida) {
                     btn.classList.add(acierto ? 'correct' : 'incorrect');
+                    if (window.Animar) (acierto ? Animar.latido : Animar.temblor)(btn);
                 } else if (!anulada && pregunta.respuesta.includes(letra)) {
                     btn.classList.add('was-correct');
                 }

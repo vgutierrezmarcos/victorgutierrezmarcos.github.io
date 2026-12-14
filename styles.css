@@ -655,6 +655,9 @@ h1, h2, h3, h4 { text-wrap: balance; }
 .home-main { padding: 2rem 1.5rem 3rem; }
 .home-main .app-banner { margin-bottom: 1.5rem; }
 .home-main .app-banner,
+/* Entrada de las tarjetas (animaciones.js); .anima la pone la cabecera de la portada. Si el script falla, aparecen a los 2,5 s */
+.anima .home-cards > .home-card { opacity: 0; animation: anima-mostrar 0s 2.5s forwards; }
+@keyframes anima-mostrar { to { opacity: 1; } }
 .home-cards { width: 100%; max-width: var(--max-width); margin-left: auto; margin-right: auto; }
 .home-cards, .opo-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
 .opo-cards { margin-bottom: 2rem; }
