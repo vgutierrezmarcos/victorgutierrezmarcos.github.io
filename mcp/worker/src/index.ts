@@ -413,6 +413,8 @@ function proveedorDe(env: Env): OAuthProvider<Env> {
     authorizeEndpoint: '/authorize',
     tokenEndpoint: '/oauth/token',
     clientRegistrationEndpoint: '/oauth/register',
+    // ChatGPT admite el registro por documento de metadatos de cliente (CIMD).
+    clientIdMetadataDocumentEnabled: true,
     scopesSupported: [ALCANCE, 'offline_access'],
     requiredScopes: [ALCANCE],
     // Tokens de acceso de 12 horas: menos renovaciones (cada una escribe en KV, y el plan
