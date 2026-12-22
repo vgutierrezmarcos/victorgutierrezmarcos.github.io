@@ -16,6 +16,7 @@ ok(portada.status === 200 && (await portada.text()).includes('Conector'), 'porta
 const meta = await fetch(`${BASE}/.well-known/oauth-authorization-server`);
 const m = meta.ok ? await meta.json() : {};
 ok(meta.ok && m.issuer === BASE && m.registration_endpoint, 'metadatos OAuth (issuer y registro dinámico)');
+ok(m.client_id_metadata_document_supported === true && m.token_endpoint_auth_methods_supported?.includes('private_key_jwt'), 'metadatos OAuth (CIMD para ChatGPT)');
 const recurso = await fetch(`${BASE}/.well-known/oauth-protected-resource/mcp`);
 ok(recurso.ok && (await recurso.json()).resource === `${BASE}/mcp`, 'metadatos del recurso protegido');
 const sinToken = await fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
@@ -38,14 +39,16 @@ if (token) {
   ok(Array.isArray(lista?.tools) && lista.tools.length >= 34, `tools/list (${lista?.tools?.length ?? 0} herramientas)`);
   // Vistas interactivas (MCP Apps): las herramientas que las declaran y sus páginas.
   const conVista = (lista?.tools ?? []).filter((t) => t._meta?.ui?.resourceUri);
-  ok(conVista.length === 5, `herramientas con vista (${conVista.map((t) => t.name).join(', ')})`);
+  ok(conVista.length === 7, `herramientas con vista (${conVista.map((t) => t.name).join(', ')})`);
   const recursos = await rpc('resources/list', {});
-  ok((recursos?.resources ?? []).filter((r) => r.uri.startsWith('ui://economia/') && r.mimeType === 'text/html;profile=mcp-app').length === 5, 'resources/list (cinco vistas)');
-  for (const t of conVista) {
-    const r = await rpc('resources/read', { uri: t._meta.ui.resourceUri });
+  ok((recursos?.resources ?? []).filter((r) => r.uri.startsWith('ui://economia/') && r.mimeType === 'text/html;profile=mcp-app').length === 6, 'resources/list (seis vistas)');
+  for (const uri of new Set(conVista.map((t) => t._meta.ui.resourceUri))) {
+    const r = await rpc('resources/read', { uri });
     const c = r?.contents?.[0];
-    ok(c?.mimeType === 'text/html;profile=mcp-app' && c.text?.includes("pedir('ui/initialize'") && c.text.length > 4000, `${t._meta.ui.resourceUri} (${c?.text?.length ?? 0} caracteres)`);
+    ok(c?.mimeType === 'text/html;profile=mcp-app' && c.text?.includes("pedir('ui/initialize'") && c.text.length > 4000, `${uri} (${c?.text?.length ?? 0} caracteres)`);
   }
+  const portatil = await rpc('tools/call', { name: 'leer_skill', arguments: { ruta: 'scripts/informe-pdf-portatil.py', limite: 120000 } });
+  ok(!portatil?.isError && portatil?.content?.[0]?.text?.includes("if __name__ == '__main__':"), 'script PDF portátil para ChatGPT');
   // Solo lecturas: ninguna de estas escribe nada.
   const lecturas = [
     ['empezar', {}], ['leer_metodo', {}], ['leer_skill', { ruta: 'VERSION.txt' }], ['leer_progreso', {}], ['leer_resultados_test', { limite: 1 }],

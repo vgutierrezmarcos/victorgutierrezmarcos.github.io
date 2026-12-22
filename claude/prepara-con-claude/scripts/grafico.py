@@ -138,10 +138,17 @@ def teoria(oposicion='tcee', paneles=1, ancho=4.4, alto=3.4):
                     fm.fontManager.addfont(os.path.join(FUENTES, f))
                 except Exception:
                     pass
+    # En Python sin el kit (p. ej. ChatGPT) evita pedir una familia matemática inexistente.
+    # Con las fuentes del kit se mantiene exactamente la configuración original.
+    familia = c['familia']
+    try:
+        fm.findfont(fm.FontProperties(family=familia), fallback_to_default=False)
+    except ValueError:
+        familia = 'DejaVu Serif'
     matplotlib.rcParams.update({
         'font.family': 'serif', 'font.serif': [c['familia'], 'Palatino Linotype', 'Palatino', 'DejaVu Serif'],
-        'mathtext.fontset': 'custom', 'mathtext.rm': c['familia'], 'mathtext.it': c['familia'] + ':italic',
-        'mathtext.bf': c['familia'] + ':bold', 'font.size': TAM, 'text.color': 'black',
+        'mathtext.fontset': 'custom', 'mathtext.rm': familia, 'mathtext.it': familia + ':italic',
+        'mathtext.bf': familia + ':bold', 'font.size': TAM, 'text.color': 'black',
         'figure.facecolor': 'white', 'axes.facecolor': 'white', 'savefig.facecolor': 'white',
         'axes.grid': False, 'lines.solid_capstyle': 'round', 'lines.solid_joinstyle': 'round',
     })

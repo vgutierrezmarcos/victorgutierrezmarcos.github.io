@@ -32,10 +32,52 @@
 <script>
   (function () {
     var datos = null, i = 0, marcadas = [], cargando = false, figuras = {};
+    var origen = '', bateria = '', otrasPreguntas = null, viendoResultado = false;
     // Apunte del test en la app (historial y repaso): '' sin hacer, 'pendiente', 'hecho' o el texto del fallo.
-    var apunte = '', clave = '', empezado = 0;
+    var apunte = '', clave = '', empezado = 0, actualizarApunte = null;
     // Reportes de error por pregunta: 'abierto' (formulario a la vista) o 'enviado'.
     var reportes = {};
+
+    /** Identifica una batería concreta sin copiar sus enunciados a la memoria de la vista. */
+    function huella(d) {
+      var texto = JSON.stringify([d.temas, d.preguntas.map(function (p) {
+        return [p.id, p.tipo, p.enunciado, Object.keys(p.opciones).sort().map(function (k) { return [k, p.opciones[k]]; }), p.respuesta];
+      })]);
+      var a = 2166136261, b = 5381;
+      for (var k = 0; k < texto.length; k++) { a = Math.imul(a ^ texto.charCodeAt(k), 16777619); b = Math.imul(b, 33) ^ texto.charCodeAt(k); }
+      return texto.length + ':' + (a >>> 0).toString(16) + ':' + (b >>> 0).toString(16);
+    }
+
+    /** En los clientes que remontan el cuadro, conserva las respuestas y la clave idempotente. */
+    function guardarEstado() {
+      if (!Vista.puedePersistir() || !datos) return;
+      Vista.recordar('test', {
+        version: 1, origen: origen, bateria: bateria, otrasPreguntas: otrasPreguntas,
+        indice: i, marcadas: marcadas.slice(), reportes: Object.assign({}, reportes),
+        viendoResultado: viendoResultado, clave: clave, empezado: empezado,
+        apunte: apunte === 'hecho' || apunte === 'nada' ? apunte : '',
+      });
+    }
+
+    function restaurar(d, estado) {
+      if (!estado || estado.version !== 1 || estado.origen !== origen || !/^t[\w-]{5,39}$/.test(estado.clave || '') || !Array.isArray(estado.marcadas)) return false;
+      var actual = estado.otrasPreguntas || d;
+      try {
+        if (!actual || !Array.isArray(actual.temas) || !Array.isArray(actual.preguntas) || !actual.preguntas.length || huella(actual) !== estado.bateria) return false;
+      } catch (_) { return false; }
+      datos = actual;
+      bateria = estado.bateria;
+      otrasPreguntas = estado.otrasPreguntas || null;
+      i = Math.max(0, Math.min(datos.preguntas.length - 1, Number.isInteger(estado.indice) ? estado.indice : 0));
+      marcadas = datos.preguntas.map(function (p, k) { var m = estado.marcadas[k]; return typeof m === 'string' && Object.prototype.hasOwnProperty.call(p.opciones, m) ? m : undefined; });
+      reportes = estado.reportes && typeof estado.reportes === 'object' && !Array.isArray(estado.reportes) ? estado.reportes : {};
+      var completo = marcadas.every(function (m) { return m !== undefined; });
+      viendoResultado = estado.viendoResultado === true && completo;
+      clave = estado.clave;
+      empezado = Number.isFinite(estado.empezado) && estado.empezado <= Date.now() ? estado.empezado : Date.now();
+      apunte = completo && (estado.apunte === 'hecho' || estado.apunte === 'nada') ? estado.apunte : '';
+      return true;
+    }
 
     function formulas() {
       // Las fórmulas van en LaTeX: si MathJax no carga (el cliente no deja), se ven tal cual.
@@ -97,6 +139,8 @@
     }
 
     function pregunta() {
+      viendoResultado = false;
+      guardarEstado();
       var p = datos.preguntas[i], marcada = marcadas[i], hecha = marcada !== undefined, total = datos.preguntas.length;
       var opciones = Object.keys(p.opciones).sort().map(function (letra) {
         var buena = p.respuesta.indexOf(letra) >= 0;
@@ -155,6 +199,8 @@
     }
 
     function fin() {
+      viendoResultado = true;
+      guardarEstado();
       var total = datos.preguntas.length, bien = 0, falladas = [];
       datos.preguntas.forEach(function (p, k) { if (p.respuesta.indexOf(marcadas[k]) >= 0) bien++; else falladas.push({ p: p, k: k }); });
       var estado = el('p', { class: 'apagado' });
@@ -198,16 +244,20 @@
 
     /** Al terminar, el test se apunta en la app una sola vez (el conector lo corrige de nuevo contra el banco). */
     function apuntar(alAcabar) {
+      actualizarApunte = alAcabar;
       if (apunte === 'pendiente' || apunte === 'hecho') { if (apunte === 'hecho') Vista.contar(resumenTexto(true) + '\nYa está apuntado en la app (historial y repaso): no llames a apuntar_test.'); return; }
       if (apunte === 'nada') return;
       var respuestas = {};
       datos.preguntas.forEach(function (p, k) { if (marcadas[k] !== undefined && p.tipo !== 'ia' && p.id > 0) respuestas[String(p.id)] = marcadas[k]; });
-      if (!Object.keys(respuestas).length) { apunte = 'nada'; Vista.contar(resumenTexto(true)); alAcabar(); return; }
+      if (!Object.keys(respuestas).length) { apunte = 'nada'; guardarEstado(); Vista.contar(resumenTexto(true)); alAcabar(); return; }
       apunte = 'pendiente';
-      Vista.llamar('apuntar_test', { oposicion: Vista.argumentos().oposicion, respuestas: respuestas, clave: clave, segundos: Math.min(86400, Math.round((Date.now() - empezado) / 1000)) }).then(function (r) {
+      var claveActual = clave;
+      Vista.llamar('apuntar_test', { oposicion: Vista.argumentos().oposicion, respuestas: respuestas, clave: claveActual, segundos: Math.min(86400, Math.round((Date.now() - empezado) / 1000)) }).then(function (r) {
+        if (clave !== claveActual) return;
         apunte = r && r.apuntado ? 'hecho' : ((r && r.error) || 'sin respuesta del conector');
+        guardarEstado();
         Vista.contar(resumenTexto(true) + (apunte === 'hecho' ? '\nYa está apuntado en la app (historial y repaso): no llames a apuntar_test.' : '\nNo se ha podido apuntar en la app: díselo y no lo des por guardado.'));
-        alAcabar();
+        actualizarApunte();
       });
     }
 
@@ -216,15 +266,23 @@
       cargando = true;
       pintar(el('p', { class: 'apagado' }, 'Buscando más preguntas…'));
       var a = Vista.argumentos();
-      Vista.llamar('test_interactivo', { oposicion: a.oposicion, temas: datos.temas, n: datos.preguntas.filter(function (p) { return p.tipo !== 'ia'; }).length || datos.preguntas.length, modo: a.modo, tipo: a.tipo , nivel: a.nivel }).then(function (d) { cargando = false; recibir(d); });
+      Vista.llamar('test_interactivo', { oposicion: a.oposicion, temas: datos.temas, n: datos.preguntas.filter(function (p) { return p.tipo !== 'ia'; }).length || datos.preguntas.length, modo: a.modo, tipo: a.tipo , nivel: a.nivel }).then(function (d) { cargando = false; recibir(d, true); });
     }
 
-    function recibir(d) {
+    function recibir(d, nuevo) {
       if (!d || d.error || !d.preguntas || !d.preguntas.length) {
         pintar(el('p', { class: 'aviso aviso--mal' }, (d && (d.error || d.aviso)) || 'No hay preguntas que enseñar.'));
         return;
       }
-      datos = d; i = 0; marcadas = []; apunte = ''; reportes = {}; empezado = Date.now();
+      var firma = huella(d);
+      if (nuevo !== true) {
+        // Una retransmisión del resultado original no reinicia un test ya abierto.
+        if (datos && (firma === origen || firma === bateria)) return;
+        origen = firma;
+        if (Vista.puedePersistir() && restaurar(d, Vista.recordar('test'))) { if (viendoResultado) fin(); else pregunta(); return; }
+      }
+      otrasPreguntas = nuevo === true ? d : null;
+      datos = d; bateria = firma; i = 0; marcadas = []; apunte = ''; reportes = {}; empezado = Date.now(); viendoResultado = false;
       clave = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       pregunta();
     }

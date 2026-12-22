@@ -107,6 +107,8 @@ export interface Escritura {
   borrar?: boolean;
   /** Campos que Firestore rellena con la hora del servidor (las reglas de algunos documentos exigen `== request.time`). */
   ahora?: string[];
+  /** Exige que el documento no exista, para que un reintento no repita un lote ya aplicado. */
+  soloCrear?: boolean;
 }
 
 /**
@@ -209,6 +211,7 @@ export class Firestore implements AlmacenDatos {
             update: { name: nombre(e.ruta), fields: aCampos(e.datos) },
             ...(e.soloCampos ? { updateMask: { fieldPaths: e.soloCampos } } : {}),
             ...(e.ahora?.length ? { updateTransforms: e.ahora.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })) } : {}),
+            ...(e.soloCrear ? { currentDocument: { exists: false } } : {}),
           },
     );
     await this.peticion('POST', `${this.base}:commit`, { writes });

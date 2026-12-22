@@ -90,6 +90,7 @@
   // Sin dependencias: lo justo para iniciar, recibir el resultado de la herramienta, llamar a otras y avisar al modelo.
   var Vista = (function () {
     var n = 0, esperas = {}, oyentes = {}, alRecibir = null, ultimo = null, argumentos = {}, contexto = {}, capacidades = {};
+    var memoria = Object.create(null);
 
     function enviar(m) { window.parent.postMessage(m, '*'); }
     function pedir(metodo, params) {
@@ -197,9 +198,34 @@
       ampliar: function () { return pedir('ui/request-display-mode', { mode: 'fullscreen' }).then(function (r) { contexto.displayMode = r.mode; return r.mode === 'fullscreen'; }, function () { return false; }); },
       /** Vuelve a medir la vista (tras cargar una imagen o componer las fórmulas). */
       medir: medir,
+      /** Estado que el cliente conserva exclusivamente para esta instancia de la vista. */
+      puedePersistir: function () { return !!(window.openai && typeof window.openai.setWidgetState === 'function'); },
       /** Recuerda algo de esta llamada (p. ej. que ya se guardó) si el marco deja usar almacenamiento. */
       recordar: function (clave, valor) {
-        var k = 'economia:' + ((contexto.toolInfo && contexto.toolInfo.id) || '') + ':' + clave;
+        if (valor === undefined && memoria[clave] !== undefined) return memoria[clave];
+        if (valor !== undefined) memoria[clave] = valor;
+        // Si el cliente ofrece estado propio de la vista, conserva solo las marcas de confirmación
+        // al volver a montarla. No usa el almacenamiento común de otras llamadas.
+        var api = window.openai;
+        if (api && typeof api.setWidgetState === 'function') {
+          try {
+            var estado = api.widgetState || {};
+            var privado = estado.privateContent || {};
+            var marcas = privado.economia || {};
+            if ([estado, privado, marcas].some(function (v) { return typeof v !== 'object' || Array.isArray(v); })) return null;
+            if (valor === undefined) return marcas[clave] === undefined ? null : marcas[clave];
+            api.setWidgetState(Object.assign({}, estado, {
+              privateContent: Object.assign({}, privado, {
+                economia: Object.assign({}, marcas, { [clave]: valor }),
+              }),
+            }));
+          } catch (_) { /* la memoria de esta vista sigue funcionando */ }
+          return null;
+        }
+        // El identificador de llamada es opcional: sin él, la memoria es exclusiva de esta vista.
+        var id = contexto.toolInfo && contexto.toolInfo.id;
+        if (id === undefined || id === null) return null;
+        var k = 'economia:' + id + ':' + clave;
         try { if (valor === undefined) return window.sessionStorage.getItem(k); window.sessionStorage.setItem(k, valor); } catch (_) { /* sin almacenamiento */ }
         return null;
       },

@@ -4,7 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Contenido } from '../src/contenido';
 import { bancoPropioDe, temasDePreguntas } from '../src/datos';
-import type { AlmacenDatos, Consulta, Json } from '../src/firestore';
+import type { AlmacenDatos, Consulta, Escritura, Json } from '../src/firestore';
 import { type Contexto, crearServidor, ErrorSesion } from '../src/herramientas';
 import { bancoPrueba, mediosPrueba } from './datos-practica';
 
@@ -45,7 +45,8 @@ export class FirestoreSimulado implements AlmacenDatos {
     this.docs.set(ruta, actual);
   }
   lotes = 0;
-  async lote(escrituras: Array<{ ruta: string; datos: Obj; soloCampos?: string[]; borrar?: boolean }>) {
+  async lote(escrituras: Escritura[]) {
+    if (escrituras.some((e) => e.soloCrear && this.docs.has(e.ruta))) throw new Error('El documento ya existe');
     this.lotes++;
     for (const e of escrituras) {
       if (e.borrar) this.docs.delete(e.ruta);
@@ -192,6 +193,20 @@ describe('herramientas', () => {
     expect(falta.isError).toBe(true);
     const malo = await c.callTool({ name: 'leer_metodo', arguments: { tarea: 'otra' } });
     expect(malo.isError).toBe(true);
+  });
+
+  it('sirve las instrucciones y el código portátil aunque la web de la skill no esté actualizada', async () => {
+    const c = await cliente({ ...ctx, skill: async (ruta) => ruta === 'references/documentos-y-graficos.md' ? 'Método antiguo' : null });
+    const metodo = texto(await c.callTool({ name: 'leer_metodo', arguments: { tarea: 'documentos' } }));
+    expect(metodo).toContain('informe-pdf-portatil.py');
+    expect(metodo).toContain('scripts/informe-pdf.py');
+    const pdf = texto(await c.callTool({ name: 'leer_skill', arguments: { ruta: 'scripts/informe-pdf-portatil.py', limite: 120000 } }));
+    expect(pdf).toContain('import argparse');
+    expect(pdf).toContain("if __name__ == '__main__':");
+    expect(pdf).not.toContain('[Sigue:');
+    const grafico = texto(await c.callTool({ name: 'leer_skill', arguments: { ruta: 'scripts/grafico.py', limite: 120000 } }));
+    expect(grafico).toContain('def teoria(');
+    expect(grafico).toContain('familia matemática inexistente');
   });
 
   it('ofrece un prompt por tarea que manda cargar su método', async () => {
@@ -424,7 +439,9 @@ describe('herramientas', () => {
 
   it('test_interactivo da las mismas preguntas que preguntas_test, con la indicación de no copiarlas', async () => {
     const c = await cliente(ctx);
-    const t = json(await c.callTool({ name: 'test_interactivo', arguments: { temas: ['3.A.8'], modo: 'todas', n: 2 } }));
+    const resultado = await c.callTool({ name: 'test_interactivo', arguments: { temas: ['3.A.8'], modo: 'todas', n: 2 } });
+    const t = json(resultado);
+    expect(resultado.structuredContent).toEqual(t);
     expect(String(t.vista)).toContain('NO las copies');
     expect((t.preguntas as Obj[]).length).toBe(2);
     expect((t.preguntas as Obj[])[0]).toHaveProperty('respuesta');
@@ -466,6 +483,18 @@ describe('herramientas', () => {
     expect((await c.callTool({ name: 'apuntar_test', arguments: { respuestas: { '424242': 'a' } } })).isError).toBe(true);
     // Y leer_resultados_test lo enseña como hecho con la IA.
     expect(JSON.stringify(json(await c.callTool({ name: 'leer_resultados_test', arguments: {} })))).toContain('"origen":"ia"');
+  });
+
+  it('dos reintentos simultáneos de un test con la misma clave no duplican el repaso', async () => {
+    const c1 = await cliente(ctx);
+    const c2 = await cliente(ctx);
+    const args = { respuestas: { '1': 'a' }, clave: 'retry123', segundos: 50 };
+    const resultados = await Promise.all([c1, c2].map((c) => c.callTool({ name: 'apuntar_test', arguments: args })));
+    expect(resultados.every((r) => !r.isError)).toBe(true);
+    expect(resultados.map(json).every((r) => r.apuntado)).toBe(true);
+    expect(resultados.map(json).filter((r) => r.yaEstaba)).toHaveLength(1);
+    expect(db.docs.get('progress/spaced_repetition')).toMatchObject({ sessionCount: 1 });
+    expect((await db.listar('exam_results')).filter((r) => r.id === 'ia_retry123')).toHaveLength(1);
   });
 
   it('tres tipos de pregunta: oficiales por defecto, el banco con su aviso y las generadas por la IA, que no cuentan', async () => {

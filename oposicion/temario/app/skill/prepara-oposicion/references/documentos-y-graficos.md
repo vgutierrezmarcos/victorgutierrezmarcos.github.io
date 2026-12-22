@@ -5,7 +5,7 @@ El opositor puede pedirte en cualquier momento un gráfico de un tema («dibúja
 ## 1. Prepara el entorno (una vez por conversación)
 
 - **Con la skill instalada** (Claude Code, Claude Desktop o la skill subida a claude.ai): ya tienes `scripts/` y `assets/` en la carpeta de la skill.
-- **Solo con el conector** (claude.ai en la web o el móvil): si puedes ejecutar código, descarga el kit (scripts, plantilla LaTeX, fuentes y plantillas; nada exclusivo) y úsalo desde ahí:
+- **Solo con el conector** (Claude, ChatGPT o cualquier otro cliente): si tu entorno permite descargar y ejecutar el kit, usa los scripts, la plantilla LaTeX, las fuentes y las plantillas tal como están (nada exclusivo):
 
 ```python
 import io, sys, urllib.request, zipfile
@@ -20,7 +20,8 @@ for url in ('https://www.victorgutierrezmarcos.es/oposicion/temario/app/skill/ki
 sys.path.insert(0, 'kit/scripts')   # from grafico import …; el PDF: python3 kit/scripts/informe-pdf.py
 ```
 
-- **Si no hay red ni ejecución de código**: haz los gráficos en SVG y los documentos en HTML, como artefactos, con las plantillas de los apartados 2.3 y 4.3, y di en una línea que, para tener el PNG o el PDF con la letra exacta, el opositor puede activar en claude.ai **Ajustes → Capacidades → Ejecución de código** con acceso a la red (o añadir `victorgutierrezmarcos.es` a los dominios permitidos). No lo repitas en cada respuesta.
+- **ChatGPT y otros entornos de Python sin acceso a la red o sin pandoc/LaTeX**: obtén directamente con `leer_skill(ruta: "scripts/grafico.py", limite: 120000)` y `leer_skill(ruta: "scripts/informe-pdf-portatil.py", limite: 120000)` el código completo de los dos scripts. Guarda sus textos como ficheros `.py` en tu entorno de ejecución, sin pedir al usuario que los copie. Haz los gráficos con `grafico.py` y el PDF con `python3 informe-pdf-portatil.py documento.md --oposicion tcee` (o `dce`, con `-o documento.pdf` para elegir la salida). Requiere ReportLab; matplotlib se usa para los gráficos y, si está disponible, las fórmulas del PDF. Escribe el Markdown y las imágenes en el mismo directorio de trabajo. Entrega los ficheros descargables que realmente hayas generado (en ChatGPT, los enlaces al espacio de archivos del chat); verifica antes que existen. Si el kit completo está disponible, úsalo para la tipografía exacta. La vía portátil usa una fuente serif local si las originales no se pueden cargar y conserva las fórmulas no compatibles como LaTeX legible. Informa en una línea si has usado alguna de estas alternativas.
+- **Si no hay ejecución de código**, entrega el SVG y el HTML imprimible como ficheros o vistas, si el cliente los permite, con las plantillas de los apartados 2.3 y 4.3. Si no puede mostrar ni adjuntar ficheros, entrega el Markdown. En Claude, el usuario puede activar **Ajustes → Capacidades → Ejecución de código** para usar el kit original. En ChatGPT, utiliza la herramienta de análisis de datos y creación de archivos cuando esté disponible. No presentes un PDF o PNG que no se haya generado realmente.
 
 La oposición sale de lo que sepas del opositor (conector: `leer_progreso`; si no, pregunta una vez). Preparador de DCE y opositor a TCEE a la vez: la estética es la de la oposición del documento, no la de la persona.
 
@@ -89,7 +90,7 @@ DCE: curva 1 `#7A1F4B` y curva 2 `#234A6B`, letra `'Latin Modern Roman','CMU Ser
 El contenido y el formato de cada pregunta, los de `references/agentes/test-personal.md` (oficiales del banco primero; las nuevas, marcadas). En el chat:
 
 - **Por defecto**, en texto: la tanda numerada, sin soluciones hasta que conteste; luego la corrección con la letra, el porqué y la fuente. Si una pregunta tiene gráfico, dibújalo como en el apartado 2.
-- **Si quiere practicar con botones** («hazme un test interactivo», «como en la app»), un artefacto HTML de una sola página, sin bibliotecas externas: cabecera con la oposición y los temas, una pregunta por tarjeta con sus cuatro opciones (a–d), al pulsar marca acierto o fallo, enseña la explicación con su fuente y, al final, los aciertos por tema y qué repasar. Estética de la app: fondo `#E2EFD9` (DCE `#F7F4EC`), tarjetas blancas con borde `#C8D8C0`, títulos y botones en `#5F2987` (DCE `#7A1F4B`), filete `#B8860B`, letra `'TeX Gyre Pagella','Palatino Linotype',Palatino,serif` para el texto y `'Source Sans 3',system-ui,sans-serif` para los botones; acierto `#3C7D3A`, fallo `#B22222`; sin degradados ni sombras grandes.
+- **Si quiere practicar con botones** («hazme un test interactivo», «como en la app»), con el conector llama a `test_interactivo`: Claude y ChatGPT admiten la vista MCP Apps. Si no aparece ningún cuadro, usa `preguntas_test` y pon las preguntas en el chat. Solo sin conector y si el cliente admite artefactos, usa un HTML de una sola página, sin bibliotecas externas: cabecera con la oposición y los temas, una pregunta por tarjeta con sus cuatro opciones (a–d), al pulsar marca acierto o fallo, enseña la explicación con su fuente y, al final, los aciertos por tema y qué repasar. Estética de la app: fondo `#E2EFD9` (DCE `#F7F4EC`), tarjetas blancas con borde `#C8D8C0`, títulos y botones en `#5F2987` (DCE `#7A1F4B`), filete `#B8860B`, letra `'TeX Gyre Pagella','Palatino Linotype',Palatino,serif` para el texto y `'Source Sans 3',system-ui,sans-serif` para los botones; acierto `#3C7D3A`, fallo `#B22222`; sin degradados ni sombras grandes.
 - **Si lo quiere en PDF** (para imprimirlo o hacerlo sin pantalla): documento del apartado 4 con las preguntas y, al final, la plantilla de respuestas y las soluciones en una página aparte.
 
 ## 4. Documentos
@@ -100,7 +101,7 @@ Cualquier cosa que el opositor quiera guardar o imprimir (resumen o esquema de u
 
 1. Escribe el contenido en Markdown: un `#` con el título, `##` para los apartados, tablas, listas, citas `>` para lo que va en caja, fórmulas en `$…$` con comandos LaTeX (`\alpha`, `\leq`, `\vec{x}`) y los gráficos como `![pie](grafico.png)` (hazlos antes con el apartado 2).
 2. `python3 scripts/informe-pdf.py documento.md --oposicion tcee` (con el kit: `kit/scripts/informe-pdf.py`; DCE: `--oposicion dce`).
-3. Entrega el PDF y, si puede querer retocarlo, el Markdown.
+3. Entrega el PDF y, si puede querer retocarlo, el Markdown. Si estás en ChatGPT y no puedes usar el kit, usa el script portátil del apartado 1: devuelve el PDF igualmente y conserva el Markdown.
 
 `informe-pdf.py` compone el PDF con XeLaTeX y la plantilla del temario. En el entorno de código de claude.ai normalmente no hay XeLaTeX: el script pasa solo a la vía Word (pandoc → DOCX con los estilos de la oposición y sus fuentes → PDF con LibreOffice), que conserva colores, letra, cabecera y cajas aunque con un acabado algo más sencillo; dilo en una línea. Si el opositor prefiere Word, entrégale también el `.docx`.
 

@@ -93,7 +93,7 @@ Al apuntar un test, las oficiales van a `progress/spaced_repetition` (el que lee
 
 ## Vistas interactivas (MCP Apps, «interactive connectors»)
 
-Siete herramientas declaran una vista (`_meta.ui.resourceUri`) que los clientes compatibles (Claude) pintan dentro del chat; los demás reciben el mismo texto de siempre. Las vistas son recursos `ui://economia/*.html` (`text/html;profile=mcp-app`) que salen de `src/vistas/*.html` (texto empaquetado con la regla `Text` de `wrangler.toml`) y `src/vistas.ts`: `comun.html` lleva los estilos y el puente con el cliente (JSON-RPC por `postMessage`, sin dependencias) y cada vista, su cuerpo.
+Siete herramientas declaran una vista (`_meta.ui.resourceUri`) que los clientes compatibles con MCP Apps (Claude y ChatGPT) pintan dentro del chat; los demás reciben el mismo texto de siempre. Las vistas son recursos `ui://economia/*.html` (`text/html;profile=mcp-app`) que salen de `src/vistas/*.html` (texto empaquetado con la regla `Text` de `wrangler.toml`) y `src/vistas.ts`: `comun.html` lleva los estilos y el puente con el cliente (JSON-RPC por `postMessage`, sin dependencias) y cada vista, su cuerpo.
 
 | Vista | Herramienta | Qué hace |
 |---|---|---|
@@ -106,8 +106,13 @@ Siete herramientas declaran una vista (`_meta.ui.resourceUri`) que los clientes 
 
 - `vistaPrevia: true` valida todo y no escribe nada: el botón de la vista repite la llamada sin `vistaPrevia` (con la sesión del usuario, a través del cliente). Sin vista, el modelo enseña el resultado y repite la llamada cuando el usuario confirma.
 - El servidor no sabe si el cliente pinta vistas (no guarda estado entre peticiones): por eso los textos que devuelve dicen al modelo qué hacer en los dos casos, y `test_interactivo` es una herramienta aparte de `preguntas_test`.
+- ChatGPT puede conservar el estado de cada vista con su API de widget; los demás clientes conservan el puente MCP Apps y el almacenamiento por llamada cuando está disponible. Los resultados de las herramientas con vista incluyen tanto el JSON del texto como los datos estructurados.
 - Las vistas no hacen peticiones de red propias; solo `test.html` carga imágenes de la web y MathJax (`_meta.ui.csp.resourceDomains`). Lo que pasa en la vista se le cuenta al modelo con `ui/update-model-context`.
 - Para verlas sin Claude: montar cada página (lo común + el cuerpo) y abrirla en un marco con un cliente simulado que conteste a `ui/initialize` y mande `ui/notifications/tool-result`.
+
+## PDF y gráficos desde ChatGPT
+
+La ruta habitual de Claude sigue usando `scripts/informe-pdf.py` y el kit original. En un entorno Python sin red o sin pandoc, el conector sirve `scripts/informe-pdf-portatil.py` y `scripts/grafico.py` mediante `leer_skill`. Se pueden descargar en forma de texto completo y ejecutar con ReportLab y matplotlib. El resultado conserva la plantilla y las paletas de cada oposición y usa una fuente serif alternativa si las originales no están disponibles. El Worker incluye estos scripts y su método para servirlos aunque la copia pública esté pendiente de actualizarse.
 
 ## Desplegar (Víctor)
 

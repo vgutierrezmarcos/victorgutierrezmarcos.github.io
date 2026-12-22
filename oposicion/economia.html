@@ -129,7 +129,7 @@
                 "name": "¿Por qué se recomienda Claude?",
                 "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": "Porque es donde se ha hecho y probado todo, y porque solo Claude ejecuta los scripts que dan el informe en PDF con la plantilla de los temas y los gráficos como los del temario. En Le Chat, ChatGPT y Gemini el conector da lo mismo (tus datos, los temas revisados y el método de cada tarea), y el informe sale en el chat."
+                    "text": "Porque es donde se ha desarrollado y probado primero, y porque su skill instalada permite ejecutar directamente la plantilla original de los informes y los gráficos. ChatGPT usa el mismo conector, admite las vistas interactivas y puede generar PDF y gráficos con la ejecución de código y los scripts portátiles. Si no tiene ejecución de código, el informe sale en el chat. En Le Chat y Gemini se sirven los mismos datos, temas revisados y métodos."
                 }
             },
             {
@@ -959,9 +959,10 @@
                     <tbody>
                         <tr><th scope="row">Tus datos, los temas revisados y el método</th><td>Sí</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
                         <tr><th scope="row">Guarda en la app lo que confirmes</th><td>Sí</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
-                        <tr><th scope="row">Informe en PDF y gráficos como los del temario</th><td>Sí</td><td>En el chat</td><td>En el chat</td><td>En el chat</td></tr>
+                        <tr><th scope="row">Informe en PDF y gráficos como los del temario</th><td>Sí</td><td>En el chat</td><td>Con ejecución de código</td><td>En el chat</td></tr>
+                        <tr><th scope="row">Vistas interactivas del conector (MCP Apps)</th><td>Sí</td><td>Según el cliente</td><td>Sí</td><td>Según el cliente</td></tr>
                         <tr><th scope="row">Skill para usarlo sin conector</th><td>Sí</td><td>No</td><td>No</td><td>No</td></tr>
-                        <tr><th scope="row">Plan que pide</th><td>Pro, Max o Team</td><td>También el gratuito</td><td>De pago, con el modo desarrollador</td><td>Google AI Ultra, de momento</td></tr>
+                        <tr><th scope="row">Plan que pide</th><td>Pro, Max o Team</td><td>También el gratuito</td><td>Según el plan y los permisos para plugins personalizados</td><td>Google AI Ultra, de momento</td></tr>
                         <tr><th scope="row">Estado</th><td><strong>Recomendada</strong></td><td>En pruebas</td><td>En pruebas</td><td>En pruebas</td></tr>
                     </tbody>
                 </table>
@@ -981,9 +982,9 @@
                 <details>
                     <summary>ChatGPT</summary>
                     <ol>
-                        <li>En <a href="https://chatgpt.com" target="_blank" rel="noopener">chatgpt.com</a>, abre <em>Ajustes → Aplicaciones y conectores → Ajustes avanzados</em> y activa el <em>modo desarrollador</em>.</li>
-                        <li>Vuelve a <em>Aplicaciones y conectores</em> y pulsa <em>Crear</em>: nombre «Oposición TCEE · DCE», URL <code>https://mcp.victorgutierrezmarcos.es/mcp</code> y autenticación <em>OAuth</em>.</li>
-                        <li>Pulsa <em>Conectar</em>, acepta y entra con la cuenta de Google de la app. En cada chat, activa el conector en el menú <em>+</em> y pide lo que quieras.</li>
+                        <li>En el navegador, abre <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">Plugins de ChatGPT</a> y pulsa <em>+ → Añadir servidor MCP personalizado</em>.</li>
+                        <li>Pon el nombre «EconomIA», la URL <code>https://mcp.victorgutierrezmarcos.es/mcp</code> y autenticación <em>OAuth</em>. En los ajustes avanzados, elige <em>CIMD</em> (o registro dinámico, DCR) y deja OIDC desmarcado.</li>
+                        <li>Crea el plugin, pulsa <em>Conectar</em>, acepta y entra con la cuenta de Google de la app. En un chat nuevo escribe <em>@</em> y elige EconomIA.</li>
                     </ol>
                     <p class="app-nota">Antes de guardar algo en la app, ChatGPT te pide confirmarlo. Los conectores propios dependen del plan y, en las cuentas de empresa, de que el administrador los permita.</p>
                 </details>
@@ -1004,7 +1005,7 @@
                 <h3>Para sacarle más partido, en cualquier IA</h3>
                 <ul>
                     <li><strong>El modelo importa.</strong> Para informes de evaluación y dudas finas, elige el modelo más capaz de tu plan (y, si tu IA lo ofrece, el modo de razonamiento o «pensamiento»); para test o tarjetas, vale cualquiera.</li>
-                    <li><strong>Que use el conector.</strong> En ChatGPT y Gemini hay que activarlo en cada conversación (menú <em>+</em> o de herramientas); si ves que contesta sin mirar el temario, pídele «búscalo en el temario con el conector».</li>
+                    <li><strong>Que use el conector.</strong> En ChatGPT y Gemini hay que activarlo en la conversación (escribe <em>@</em> en ChatGPT o usa el menú de herramientas en Gemini); si ves que contesta sin mirar el temario, pídele «búscalo en el temario con el conector».</li>
                     <li><strong>Pide citas.</strong> «Dime de qué tema y apartado sale» hace que compruebe lo que dice; si algo no cuadra con el tema, pídele que lo vuelva a leer.</li>
                     <li><strong>Una tarea por conversación.</strong> Un cante, una duda larga o un cronograma, cada uno en su chat: las conversaciones muy largas empeoran el resultado en todas las IA.</li>
                 </ul>
@@ -1151,7 +1152,7 @@
                     </details>
                     <details>
                         <summary>¿Por qué se recomienda Claude?</summary>
-                        <p>Porque es donde se ha hecho y probado todo, y porque solo Claude ejecuta los scripts que dan el informe en PDF con la plantilla de los temas y los gráficos como los del temario. En Le Chat, ChatGPT y Gemini el conector da lo mismo (tus datos, los temas revisados y el método de cada tarea), y el informe sale en el chat.</p>
+                        <p>Porque es donde se ha desarrollado y probado primero, y porque su skill instalada permite ejecutar directamente la plantilla original de los informes y los gráficos. ChatGPT usa el mismo conector, admite las vistas interactivas y puede generar PDF y gráficos con la ejecución de código y los scripts portátiles. Si no tiene ejecución de código, el informe sale en el chat. En Le Chat y Gemini se sirven los mismos datos, temas revisados y métodos.</p>
                     </details>
                     <details>
                         <summary>¿Puede equivocarse?</summary>

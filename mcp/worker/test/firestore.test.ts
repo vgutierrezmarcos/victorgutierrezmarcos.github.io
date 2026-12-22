@@ -137,6 +137,13 @@ describe('Firestore por REST con el fetch global', () => {
     ]);
   });
 
+  it('lote: puede exigir que una escritura cree un documento nuevo', async () => {
+    const db = new Firestore('p', 'tok', 'users/u1');
+    respuestas = [{}];
+    await db.lote([{ ruta: 'exam_results/ia_test', datos: { correctas: 2 }, soloCrear: true }]);
+    expect(llamadas[0].cuerpo).toMatchObject({ writes: [{ currentDocument: { exists: false } }] });
+  });
+
   it('tramo: un id que viene de la IA no puede cambiar la ruta', () => {
     expect(Firestore.tramo(' c1/../../x?y ')).toBe('c1%2F..%2F..%2Fx%3Fy');
   });

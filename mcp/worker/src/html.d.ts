@@ -3,3 +3,11 @@ declare module '*.html' {
   const texto: string;
   export default texto;
 }
+declare module '*.py' {
+  const texto: string;
+  export default texto;
+}
+declare module '*.md' {
+  const texto: string;
+  export default texto;
+}

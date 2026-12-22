@@ -5,6 +5,9 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import metodoDocumentos from '../../../claude/prepara-con-claude/references/documentos-y-graficos.md';
+import informePortatil from '../../../claude/prepara-con-claude/scripts/informe-pdf-portatil.py';
+import graficoPortatil from '../../../claude/prepara-con-claude/scripts/grafico.py';
 import { buscarEnTemario, formulasDe } from './busqueda';
 import { Contenido, apartadosDe, buscarEnMd, codigoConPuntos, documentosCanon, documentosDictamen, extraerApartado, normalizarCodigo, palabrasBusqueda } from './contenido';
 import {
@@ -223,6 +226,21 @@ const AVISO_EXCLUSIVO =
 /** Ficheros de texto de la skill que se pueden pedir con leer_skill. */
 const RUTA_SKILL = /^(SKILL\.md|LICENCIA\.md|VERSION\.txt|(references|assets|scripts)\/[A-Za-z0-9_\-./]+\.(md|txt|json|tex|sty|lua|py|csv))$/;
 
+// Los documentos portátiles forman parte del despliegue del Worker: se pueden leer aun
+// cuando la copia pública de la skill esté desactualizada o no se pueda consultar.
+const FICHEROS_PORTATILES: Record<string, { texto: string; marca: string }> = {
+  'references/documentos-y-graficos.md': { texto: metodoDocumentos, marca: 'informe-pdf-portatil.py' },
+  'scripts/informe-pdf-portatil.py': { texto: informePortatil, marca: 'def generar(' },
+  'scripts/grafico.py': { texto: graficoPortatil, marca: 'familia matemática inexistente' },
+};
+
+async function leerFicheroSkill(ctx: Contexto, ruta: string): Promise<string | null> {
+  const local = FICHEROS_PORTATILES[ruta];
+  if (!local) return ctx.skill(ruta);
+  const publicado = await ctx.skill(ruta).catch(() => null);
+  return publicado?.includes(local.marca) ? publicado : local.texto;
+}
+
 const NOTA_CONECTOR =
   '[Cargada desde el conector «Oposición TCEE · DCE». Cada ruta relativa que cite este fichero (references/…, assets/…, scripts/…) se lee con leer_skill(ruta). Para los temas revisados, las fichas, el dictamen y el canon usa mejor leer_tema, leer_ficha, leer_guia_dictamen y leer_canon (permiten pedir un apartado), y para los datos del opositor, las herramientas leer_* en vez de pedirle el JSON o los ficheros (references/conector.md). El paso 0 «Versión al día» no hace falta: esto ya es la última versión.]';
 
@@ -257,7 +275,7 @@ const NOMBRES_TAREAS = Object.keys(TAREAS) as [Tarea, ...Tarea[]];
 const APARTADOS_COMUNES = ['Reglas comunes', 'Cómo termina'];
 
 const NOTA_METODO =
-  '[Método cargado desde el conector «Oposición TCEE · DCE». Síguelo durante toda la tarea. Cada ruta relativa que cite (references/…, assets/…, scripts/…) se lee con leer_skill(ruta); para los temas revisados usa leer_tema y leer_ficha, y para los datos del opositor, las herramientas del conector (empezar, leer_*; no le pidas el JSON). Antes de escribir un bloque «Para la app» o un cronograma lee los formatos en leer_skill(«references/datos-app.md»), y qué herramienta guarda cada cosa, en leer_skill(«references/conector.md»). Si tu entorno no puede ejecutar código, entrega en Markdown lo que aquí sale en PDF y dilo en una línea.]';
+  '[Método cargado desde el conector «Oposición TCEE · DCE». Síguelo durante toda la tarea. Cada ruta relativa que cite (references/…, assets/…, scripts/…) se lee con leer_skill(ruta); para los temas revisados usa leer_tema y leer_ficha, y para los datos del opositor, las herramientas del conector (empezar, leer_*; no le pidas el JSON). Antes de escribir un bloque «Para la app» o un cronograma lee los formatos en leer_skill(«references/datos-app.md»), y qué herramienta guarda cada cosa, en leer_skill(«references/conector.md»). Para informes y gráficos, lee references/documentos-y-graficos.md. En Claude conserva la ruta original con scripts/informe-pdf.py y grafico.py del kit. En ChatGPT, si el entorno Python no puede descargar el kit o ejecutar pandoc, llama a leer_skill con scripts/informe-pdf-portatil.py y scripts/grafico.py (limite: 120000), guarda el código íntegro en el entorno de ejecución y genera los PDF y PNG descargables; si no hay ejecución de código, entrega HTML imprimible o Markdown.]';
 
 const oposicionParam = z.enum(OPOSICIONES).default('tcee').describe('Oposición de la que se leen los datos: «tcee» (la de siempre) o «dce».');
 
@@ -341,7 +359,7 @@ export function crearServidor(ctx: Contexto): McpServer {
       ],
     },
     {
-      instructions: 'Conector oficial de victorgutierrezmarcos.es para preparar las oposiciones a TCEE y DCE con los datos de la app «Oposición TCEE · DCE» del usuario conectado. Complementa a su preparador; no lo sustituye. Los resultados dependen del modelo de IA que use el usuario: dilo una vez si te pide un informe de evaluación o una duda fina (sin desaconsejar ningún modelo). REGLAS, por este orden: (1) Al empezar una conversación sobre la oposición, llama a empezar. (2) Antes de cualquier tarea (duda, informe de evaluación de un cante, un dictamen o un tema escrito, cronograma, test, preguntas de repaso, tarjetas, simulacro…), llama a leer_metodo(tarea) y síguelo toda la conversación. (3) No contestes de memoria sobre el temario: busca con buscar_en_temario (en todo el temario a la vez) y lee lo que necesites con leer_tema (mejor con «buscar» o «apartado»), leer_ficha o leer_guia_dictamen; buscar_temario dice qué temas forman una materia. Títulos, números de tema, apartados, páginas y cifras salen de lo que hayas leído; si no lo encuentras, dilo. (4) Escribe en la app (proponer_cronograma, guardar_informe_cante, anotar_tema, agendar_clase, apuntar_test, reportar_pregunta, sugerir_mejora y, si es preparador, responder_reserva, guardar_nota_alumno, guardar_deberes) solo cuando el usuario lo confirme o con vistaPrevia: true. (5) borrar_datos_oposicion borra todo lo de una oposición y no se puede deshacer: nunca por iniciativa tuya, solo con la frase que escriba el usuario. ADEMÁS: test con tres tipos de pregunta, por este orden: oficiales, del banco de EconomIA (no oficiales, revisadas) y generadas por ti (solo si las pide); di de qué tipo es cada una. Si al resolver una duda o un test ves que un tema, una ficha o una pregunta tiene un error, un dato viejo o no explica algo, resuelve primero la duda y ofrece mandárselo al autor (sugerir_mejora o reportar_pregunta, con vistaPrevia: true), una vez por hallazgo y sin datos personales. Las herramientas con vistaPrevia: true y test_interactivo enseñan un cuadro en algunos clientes (Claude); como no sabes si el tuyo lo pinta, di al usuario qué va a ver y qué hacer si no ve ninguno. Fuentes de un tema: fuentes_tema y leer_fuente. Instrucciones generales y ficheros que cite el método: leer_skill(ruta) (si la skill «prepara-oposicion» ya está instalada, es la misma). Si es preparador (lo dice empezar), sus alumnos están en leer_alumnos y leer_alumno. Los textos largos van por tramos (desde/limite).',
+      instructions: 'Conector oficial de victorgutierrezmarcos.es para preparar las oposiciones a TCEE y DCE con los datos de la app «Oposición TCEE · DCE» del usuario conectado. Complementa a su preparador; no lo sustituye. Los resultados dependen del modelo de IA que use el usuario: dilo una vez si te pide un informe de evaluación o una duda fina (sin desaconsejar ningún modelo). REGLAS, por este orden: (1) Al empezar una conversación sobre la oposición, llama a empezar. (2) Antes de cualquier tarea (duda, informe de evaluación de un cante, un dictamen o un tema escrito, cronograma, test, preguntas de repaso, tarjetas, simulacro…), llama a leer_metodo(tarea) y síguelo toda la conversación. (3) No contestes de memoria sobre el temario: busca con buscar_en_temario (en todo el temario a la vez) y lee lo que necesites con leer_tema (mejor con «buscar» o «apartado»), leer_ficha o leer_guia_dictamen; buscar_temario dice qué temas forman una materia. Títulos, números de tema, apartados, páginas y cifras salen de lo que hayas leído; si no lo encuentras, dilo. (4) Escribe en la app (proponer_cronograma, guardar_informe_cante, anotar_tema, agendar_clase, apuntar_test, reportar_pregunta, sugerir_mejora y, si es preparador, responder_reserva, guardar_nota_alumno, guardar_deberes) solo cuando el usuario lo confirme o con vistaPrevia: true. (5) borrar_datos_oposicion borra todo lo de una oposición y no se puede deshacer: nunca por iniciativa tuya, solo con la frase que escriba el usuario. ADEMÁS: test con tres tipos de pregunta, por este orden: oficiales, del banco de EconomIA (no oficiales, revisadas) y generadas por ti (solo si las pide); di de qué tipo es cada una. Si al resolver una duda o un test ves que un tema, una ficha o una pregunta tiene un error, un dato viejo o no explica algo, resuelve primero la duda y ofrece mandárselo al autor (sugerir_mejora o reportar_pregunta, con vistaPrevia: true), una vez por hallazgo y sin datos personales. Las herramientas con vistaPrevia: true y test_interactivo enseñan un cuadro en clientes compatibles con MCP Apps (Claude y ChatGPT); como no sabes si el tuyo lo pinta, di al usuario qué va a ver y qué hacer si no ve ninguno. Fuentes de un tema: fuentes_tema y leer_fuente. Instrucciones generales y ficheros que cite el método: leer_skill(ruta) (si la skill «prepara-oposicion» ya está instalada, es la misma). Si es preparador (lo dice empezar), sus alumnos están en leer_alumnos y leer_alumno. Los textos largos van por tramos (desde/limite).',
     },
   );
 
@@ -354,6 +372,18 @@ export function crearServidor(ctx: Contexto): McpServer {
       try {
         const r = await (manejador as (a: unknown, e: unknown) => Promise<CallToolResult>)(args, extra);
         ok = r?.isError !== true;
+        // Las vistas pueden recibir el JSON del texto (Claude y otros clientes) o los datos
+        // estructurados (también disponibles directamente en el widget de ChatGPT).
+        const vista = (config as { _meta?: { ui?: { resourceUri?: string } } })._meta?.ui?.resourceUri;
+        if (vista && ok && !r.structuredContent) {
+          const bloque = r.content?.find((c) => c.type === 'text');
+          if (bloque?.type === 'text') {
+            try {
+              const datos: unknown = JSON.parse(bloque.text);
+              if (esObjeto(datos)) return { ...r, structuredContent: datos };
+            } catch { /* el texto original también es una respuesta válida */ }
+          }
+        }
         return r;
       } finally {
         const op = (args as { oposicion?: unknown } | null)?.oposicion;
@@ -371,7 +401,7 @@ export function crearServidor(ctx: Contexto): McpServer {
     return t;
   };
   const VISTA_PREVIA = (que: string, boton: string) =>
-    z.boolean().default(false).describe(`true: no ${que} nada; lo valida y lo devuelve para enseñarlo. En los clientes que pintan vistas interactivas (Claude) el usuario lo ve en un cuadro con el botón «${boton}» y lo hace él; en los demás, enséñaselo tú y, cuando confirme, repite la llamada sin vistaPrevia. Recomendado como primer paso.`);
+    z.boolean().default(false).describe(`true: no ${que} nada; lo valida y lo devuelve para enseñarlo. En los clientes que pintan vistas interactivas (Claude y ChatGPT) el usuario lo ve en un cuadro con el botón «${boton}» y lo hace él; en los demás, enséñaselo tú y, cuando confirme, repite la llamada sin vistaPrevia. Recomendado como primer paso.`);
   const siguientePrevia = (boton: string) =>
     `No se ha guardado nada todavía. Dile al usuario, en una o dos líneas, que lo revise y que pulse «${boton}» en el cuadro que tiene delante; y que, si no ve ningún cuadro (su cliente no pinta vistas), te lo confirme por escrito: entonces repite la llamada sin vistaPrevia. No repitas el contenido entero si ya se lo has enseñado.`;
 
@@ -395,7 +425,7 @@ export function crearServidor(ctx: Contexto): McpServer {
         }
         // El material exclusivo no está en la web: sale del KV del conector, que solo se lee con sesión.
         const exclusivo = /^references\/((?:temas\/[^/]+|dictamen|canon)\/.+)$/.exec(limpia)?.[1];
-        const texto = exclusivo ? await ctx.contenido.crudo(exclusivo) : await ctx.skill(limpia);
+        const texto = exclusivo ? await ctx.contenido.crudo(exclusivo) : await leerFicheroSkill(ctx, limpia);
         if (texto === null) return error(`No existe «${limpia}» en la skill publicada. Comprueba la ruta en SKILL.md${exclusivo ? ' o en listar_temas_revisados' : ''}.`);
         const cabecera = desde > 0 ? '' : limpia === 'SKILL.md' ? `${NOTA_CONECTOR}\n\n` : exclusivo ? `${AVISO_EXCLUSIVO}\n\n` : '';
         return tramoTexto(texto, desde, limite, cabecera);
@@ -418,7 +448,7 @@ export function crearServidor(ctx: Contexto): McpServer {
           return textoMd(`Tareas del equipo de preparación. Elige la que encaje con lo que pide el opositor y llama a leer_metodo(tarea). Si encaja en varias, haz primero lo que ha pedido y ofrece el resto en una línea al final.\n\n${filas.join('\n')}`);
         }
         const skill = await ctx.skill('SKILL.md');
-        const textos = await Promise.all(TAREAS[tarea].ficheros.map(async (ruta) => [ruta, await ctx.skill(ruta)] as const));
+        const textos = await Promise.all(TAREAS[tarea].ficheros.map(async (ruta) => [ruta, await leerFicheroSkill(ctx, ruta)] as const));
         const faltan = textos.filter(([, t]) => t === null).map(([r]) => r);
         if (faltan.length === textos.length) return error(`El método de «${tarea}» no está publicado (${faltan.join(', ')}).`);
         // La cabecera de SKILL.md (quién eres y para quién trabajas) y las reglas comunes a todas las tareas.
@@ -1100,7 +1130,7 @@ export function crearServidor(ctx: Contexto): McpServer {
       title: 'Test interactivo (oficiales, banco o generadas)',
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        'Abre un test interactivo dentro del chat: las mismas preguntas que preguntas_test (mismos parámetros; oficiales por defecto, del banco de EconomIA con «tipo» y, como último recurso, las que generes tú en «nuevas»; cada una sale con su etiqueta), pero el usuario las contesta con botones en un cuadro, con la figura a la vista, la corrección al momento y el «¿Por qué?», y al terminar te llega su resultado con los fallos para que se los expliques y el cuadro lo apunta en la app (historial de tests y repaso espaciado), como si lo hubiera hecho allí. Es la herramienta para «hazme un test», «test interactivo» o «ponme preguntas» en Claude (web, escritorio y móvil) y en los demás clientes con vistas interactivas: el cuadro lo pone el conector, así que NO construyas otro (ni widget, ni visualización, ni artefacto) y NO copies las preguntas ni las respuestas en el chat; dile que conteste en el cuadro. Si el usuario dice que no ve ningún cuadro, o tu cliente no pinta vistas, usa preguntas_test y plantéaselas tú.',
+        'Abre un test interactivo dentro del chat: las mismas preguntas que preguntas_test (mismos parámetros; oficiales por defecto, del banco de EconomIA con «tipo» y, como último recurso, las que generes tú en «nuevas»; cada una sale con su etiqueta), pero el usuario las contesta con botones en un cuadro, con la figura a la vista, la corrección al momento y el «¿Por qué?», y al terminar te llega su resultado con los fallos para que se los expliques y el cuadro lo apunta en la app (historial de tests y repaso espaciado), como si lo hubiera hecho allí. Es la herramienta para «hazme un test», «test interactivo» o «ponme preguntas» en Claude, ChatGPT y los demás clientes con vistas interactivas: el cuadro lo pone el conector, así que NO construyas otro (ni widget, ni visualización, ni artefacto) y NO copies las preguntas ni las respuestas en el chat; dile que conteste en el cuadro. Si el usuario dice que no ve ningún cuadro, o tu cliente no pinta vistas, usa preguntas_test y plantéaselas tú.',
       inputSchema: {
         oposicion: oposicionParam,
         temas: z.array(z.string()).min(1).max(10).describe('Códigos de los temas, «3.A.8».'),
@@ -1180,7 +1210,14 @@ export function crearServidor(ctx: Contexto): McpServer {
             .filter(([, d]) => d.length)
             .map(async ([donde, d]) => ({ ruta: donde, datos: { ...apuntarLeitner(await db.leer(donde), [...d], ahora.getTime()), updatedAt: marca } })),
         );
-        await db.lote([{ ruta, datos: { ...resultado, timestamp: marca } }, ...repasos]);
+        try {
+          // Si se remonta el cuadro mientras se guarda, los dos intentos compiten con la misma
+          // clave. La precondición se comprueba en el commit atómico, también para los repasos.
+          await db.lote([{ ruta, datos: { ...resultado, timestamp: marca }, soloCrear: !!clave }, ...repasos]);
+        } catch (e) {
+          if (clave && (await db.leer(ruta).catch(() => null))) return json({ apuntado: true, yaEstaba: true, oposicion, ...resumen });
+          throw e;
+        }
         return json({ apuntado: true, oposicion, ...resumen, donde: 'En el historial de tests de la app (y de la web) y en el repaso espaciado; la app lo recoge al sincronizar.' });
       }),
   );
@@ -1773,7 +1810,7 @@ export function crearServidor(ctx: Contexto): McpServer {
       title: 'Borrar todos los datos de una oposición',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       description:
-        'Borra TODOS los datos del usuario en UNA oposición (TCEE o DCE) y no se puede deshacer: tests, repaso, temas, notas, cantes e informes, cronogramas, clases, alumnos, reservas, y sus enlaces con preparadores y alumnos de esa oposición. No toca la otra oposición ni la cuenta. Es lo mismo que Cuenta → «Borrar mis datos de una oposición» en la app. NUNCA por iniciativa tuya: solo si el usuario lo pide expresamente. Va en dos pasos. PASO 1: llámala solo con «oposicion»; no borra nada y devuelve qué se borraría, un «codigo» y la «frase» de confirmación. Enseña al usuario ese recuento, dile que no se puede deshacer y que puede exportar antes sus datos en la app (Más → Cuenta), y pídele que escriba ÉL, tal cual, la frase. PASO 2: solo cuando la haya escrito literalmente en la conversación (no vale «sí», «adelante» ni que la escribas tú), llámala otra vez con «codigo» y con «frase» copiada de su mensaje. El código caduca en unos minutos. Si duda, no borres. En los clientes con vistas interactivas (Claude), el paso 1 abre además un cuadro con el recuento y un campo donde el usuario escribe la frase y confirma él mismo: díselo, y si lo hace ahí no llames al paso 2.',
+        'Borra TODOS los datos del usuario en UNA oposición (TCEE o DCE) y no se puede deshacer: tests, repaso, temas, notas, cantes e informes, cronogramas, clases, alumnos, reservas, y sus enlaces con preparadores y alumnos de esa oposición. No toca la otra oposición ni la cuenta. Es lo mismo que Cuenta → «Borrar mis datos de una oposición» en la app. NUNCA por iniciativa tuya: solo si el usuario lo pide expresamente. Va en dos pasos. PASO 1: llámala solo con «oposicion»; no borra nada y devuelve qué se borraría, un «codigo» y la «frase» de confirmación. Enseña al usuario ese recuento, dile que no se puede deshacer y que puede exportar antes sus datos en la app (Más → Cuenta), y pídele que escriba ÉL, tal cual, la frase. PASO 2: solo cuando la haya escrito literalmente en la conversación (no vale «sí», «adelante» ni que la escribas tú), llámala otra vez con «codigo» y con «frase» copiada de su mensaje. El código caduca en unos minutos. Si duda, no borres. En los clientes con vistas interactivas (Claude y ChatGPT), el paso 1 abre además un cuadro con el recuento y un campo donde el usuario escribe la frase y confirma él mismo: díselo, y si lo hace ahí no llames al paso 2.',
       inputSchema: {
         oposicion: z.enum(OPOSICIONES).describe('Oposición cuyos datos se borran: «tcee» o «dce». Sin valor por defecto: tiene que decirla el usuario.'),
         codigo: z.string().max(20).optional().describe('Paso 2: el código que devolvió el paso 1.'),
